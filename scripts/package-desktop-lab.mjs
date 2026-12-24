@@ -125,7 +125,18 @@ async function stageSolvers(root, work) {
       copyFileSync(join(work, release, 'LICENSE.txt'), join(root, 'solver', 'Z3-LICENSE.txt'))
       const prefix = exec('brew', ['--prefix', 'msolve'], { encoding: 'utf8', stdio: 'pipe' }).trim()
       copyFileSync(join(prefix, 'bin', 'msolve'), msolve)
-      exec('dylibbundler', ['-b', '-x', msolve, '-d', library, '-p', '@loader_path/../lib/'])
+      mkdirSync(library, { recursive: true })
+      exec('dylibbundler', [
+        '-b',
+        '-x',
+        msolve,
+        '-d',
+        library,
+        '-p',
+        '@loader_path/../lib/',
+        '-s',
+        join(prefix, 'lib'),
+      ])
       for (const path of [msolve, ...readdirSync(library).map((name) => join(library, name))]) {
         const links = exec('otool', ['-L', path], { encoding: 'utf8', stdio: 'pipe' })
         if (/^\s*\/(opt\/homebrew|usr\/local)\//m.test(links))
