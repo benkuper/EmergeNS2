@@ -1,0 +1,30 @@
+name: Prepare WebAssembly
+description: Restore generated WebAssembly assets or build them with the current Rust toolchain.
+runs:
+  using: composite
+  steps:
+    - name: Read the Rust toolchain version
+      id: rust
+      shell: bash
+      run: |
+        version=$(rustc --version)
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Cache generated WebAssembly assets
+      uses: actions/cache@v4
+      id: wasm
+      with:
+        path: apps/web/src/lib/wasm
+        key: wasm-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config*', 'crates/analysis/**', 'crates/engine/**', 'crates/model/**', 'crates/web-bindings/**', 'extensions/mean/lib.rs', 'scripts/wasm.mjs') }}
+    - name: Cache wasm-bindgen CLI
+      if: steps.wasm.outputs.cache-hit != 'true'
+      uses: actions/cache@v4
+      with:
+        path: .tools/wasm-bindgen-cli
+        key: wasm-bindgen-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('crates/web-bindings/Cargo.toml') }}
+    - name: Build WebAssembly assets
+      if: steps.wasm.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm wasm --setup
+    - name: Use prepared assets in subsequent builds
+      shell: bash
+      run: echo 'EMERGENS_PREBUILT_WASM=1' >> "$GITHUB_ENV"

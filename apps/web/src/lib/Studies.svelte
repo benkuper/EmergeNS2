@@ -57,37 +57,66 @@
 {/snippet}
 
 {#snippet initialConditions()}
-  <h2>Initial conditions · {spec.model.species[0].name}</h2>
-  <p>Run three starting concentrations. Each trial increments the seed by one.</p>
-  <table>
-    <thead><tr><th>Trial</th><th>Initial · µM</th></tr></thead><tbody>
-      {#each initials as _, i}<tr
-          ><td>{i + 1}</td><td
-            ><input aria-label={'Trial ' + (i + 1)} type="number" bind:value={initials[i]} /></td
-          ></tr
-        >{/each}
-    </tbody>
-  </table>
-  <button onclick={ensemble}>Run local series</button>
-  <EulerSweep {spec} />
+  <div class="data-view">
+    <section class="data-card" aria-label="Initial conditions series">
+      <header class="data-toolbar">
+        <div>
+          <h2>Initial conditions</h2>
+          <p class="data-muted">
+            Starting {spec.model.species[0].name} concentrations. Each trial increments the seed by one.
+          </p>
+        </div>
+        <button class="primary" onclick={ensemble}>Run local series</button>
+      </header>
+      <div class="data-fields">
+        {#each initials as _, i}
+          <label class="data-field"
+            ><span>Trial {i + 1} (µM)</span><input
+              aria-label={'Trial ' + (i + 1)}
+              type="number"
+              bind:value={initials[i]}
+            /></label
+          >
+        {/each}
+      </div>
+    </section>
+    <EulerSweep {spec} />
+  </div>
 {/snippet}
 
 {#snippet spatialGrid()}
-  <h2>Closed grid · 2 × 2</h2>
-  <p>
-    Set volumes and starting {spec.model.species[0].name} in reading order. Other species use the model values.
-    Local Euler only.
-  </p>
-  <label>Exchange · L/s<input type="number" step="any" bind:value={k} /></label>
-  <table>
-    <thead><tr><th>Patch</th><th>Volume · L</th><th>Initial · µM</th></tr></thead><tbody>
-      {#each levels as _, i}<tr
-          ><td>P{i + 1}</td><td
-            ><input aria-label={'Volume P' + i} type="number" step="any" bind:value={volumes[i]} /></td
-          ><td><input aria-label={'Level P' + i} type="number" step="any" bind:value={levels[i]} /></td
-          ></tr
-        >{/each}
-    </tbody>
-  </table>
-  <button onclick={spatial}>Run local grid</button>
+  <section class="data-card" aria-label="Spatial grid settings">
+    <header class="data-toolbar">
+      <h2>Closed grid · 2 × 2</h2>
+      <button class="primary" onclick={spatial}>Run local grid</button>
+    </header>
+    <p>
+      Set volumes and starting {spec.model.species[0].name} in reading order. Other species use the model values.
+      Local Euler only.
+    </p>
+    <label class="data-field">Exchange · L/s<input type="number" step="any" bind:value={k} /></label>
+    <div class="data-table">
+      <table aria-label="Spatial grid patches">
+        <thead
+          ><tr
+            ><th scope="col">Patch</th><th scope="col">Volume (L)</th><th scope="col">Initial (µM)</th
+            ></tr
+          ></thead
+        ><tbody>
+          {#each levels as _, i}<tr
+              ><td>P{i + 1}</td><td
+                ><input
+                  aria-label={'Volume P' + i}
+                  type="number"
+                  step="any"
+                  bind:value={volumes[i]}
+                /></td
+              ><td
+                ><input aria-label={'Level P' + i} type="number" step="any" bind:value={levels[i]} /></td
+              ></tr
+            >{/each}
+        </tbody>
+      </table>
+    </div>
+  </section>
 {/snippet}

@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { Download } from '@lucide/svelte'
   import { del, get, set } from 'idb-keyval'
   import { onMount, onDestroy } from 'svelte'
   import { digest } from '@core/extension-sdk/loader.js'
   import type { LabCapabilities } from './provider'
   import { download } from './tools'
+  import { evidenceLabel, reading, residual } from './result-format'
+  import EscapeHistogram from './EscapeHistogram.svelte'
+  import ValueTable from './ValueTable.svelte'
 
   type Ticket = { id: string; apiBase: string }
-  type Review = { text: string; kind: string }
-  type Pending = Review & { apiBase: string; key: string }
+  type Pending = { text: string; apiBase: string; key: string }
   type Status = {
     state: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
     progress: number
@@ -16,7 +19,7 @@
     sha256?: string
     partial?: { completed: number; total: number; censored: number; histogram: number[] }
   }
-  let { lab, stage }: { lab: LabCapabilities; stage: Review | undefined } = $props()
+  let { lab }: { lab: LabCapabilities } = $props()
   type Evidence = {
     solverRequest?: { kind: string }
     evidence: {
@@ -24,12 +27,11 @@
       variables?: string[]
       roots?: { point: number | number[]; residual: number }[]
       cores?: { species: string[]; reactions: string[]; minimumProduction: number }[]
+      witness?: Record<string, number | string>
     }
   }
   let ticket = $state<Ticket>(),
-    pending = $state<Pending>(),
     status = $state<Status>(),
-    token = $state(''),
     message = $state(''),
     busy = $state(false),
     watchingAutomatically = $state(false),
@@ -40,10 +42,9 @@
   const submitKey = 'pending-research-submit'
 
   onMount(() => {
-    Promise.all([get<Ticket>(jobKey), get<Pending>(submitKey)])
-      .then(([value, submission]) => {
+    get<Ticket>(jobKey)
+      .then((value) => {
         if (!ticket && value?.apiBase === lab.apiBase && /^[a-zA-Z0-9-]+$/.test(value.id)) ticket = value
-        if (!pending && submission?.apiBase === lab.apiBase) pending = submission
       })
       .catch((error) => {
         message = String(error)
@@ -51,17 +52,13 @@
   })
   onDestroy(() => controller?.abort())
 
-  let review = $derived(stage ?? (lab.automatic ? undefined : pending))
-
   async function send(path: string, method: string, signal: AbortSignal, body?: string, key?: string) {
-    if (!lab.automatic && !token.trim()) throw Error('Enter your research access token')
     const response = await fetch(lab.apiBase + '/jobs' + path, {
       method,
       signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       redirect: 'error',
       cache: 'no-store',
       headers: {
-        ...(token.trim() ? { Authorization: 'Bearer ' + token.trim() } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(key ? { 'Idempotency-Key': key } : {}),
       },
@@ -121,35 +118,27 @@
     }
   }
 
-  function submit(review: Review, parent?: AbortSignal) {
-    // Capture the exact reviewed request before awaiting any storage or network operation.
-    const snapshot = review.text
+  export function submitJob(payload: unknown, parent: AbortSignal) {
+    if (busy) throw Error('A lab research job is already being watched')
+    const snapshot = JSON.stringify(payload, null, 2)
     return execute(async (signal) => {
       const previous = await get<Pending>(submitKey)
       const key =
         previous?.text === snapshot && previous.apiBase === lab.apiBase
           ? previous.key
           : crypto.randomUUID()
-      const submission = { text: snapshot, kind: review.kind, apiBase: lab.apiBase, key }
-      await set(submitKey, submission)
-      pending = submission
+      await set(submitKey, { text: snapshot, apiBase: lab.apiBase, key })
       const { id } = await (await send('', 'POST', signal, snapshot, key)).json()
       if (typeof id !== 'string' || !/^[a-zA-Z0-9-]+$/.test(id)) throw Error('Invalid research job ID')
       const next = { id, apiBase: lab.apiBase }
       await set(jobKey, next)
       ticket = next
       await del(submitKey)
-      pending = undefined
       status = undefined
       evidence = undefined
       savedBytes = undefined
       return follow(signal, next)
     }, parent)
-  }
-
-  export function submitAutomatically(review: Review, signal: AbortSignal) {
-    if (busy) throw Error('A lab research job is already being watched')
-    return submit(review, signal)
   }
 
   function manage(action: 'cancel' | 'delete') {
@@ -183,101 +172,148 @@
   const terminal = $derived(status && ['failed', 'completed', 'cancelled'].includes(status.state))
 </script>
 
-<section aria-label="Lab research">
-  {#if review || ticket}
-    <h3>Lab research</h3>
-    {#if !lab.automatic}
-      <label
-        >Research access token <input
-          type="password"
-          bind:value={token}
-          autocomplete="off"
-          disabled={busy}
-        /></label
-      >
-    {/if}
-  {/if}
-  {#if review && !ticket}
-    <details open>
-      <summary>Review {review.kind} inputs · retained for {lab.retention} hours</summary>
-      <pre aria-label="Research job inputs">{review.text}</pre>
-    </details>
-    <button class="primary" onclick={() => review && submit(review)} disabled={busy}
-      >Submit reviewed research</button
-    >
-  {/if}
+<section class="data-card" aria-label="Lab research">
   {#if ticket}
-    <p role="status">
-      Lab research job {status?.state ?? 'saved'}{status?.reason ? ' · ' + status.reason : ''}
-    </p>
-    {#if status && !terminal}<progress value={status.progress} aria-label="Lab research progress"
-      ></progress>{/if}
+    <header class="data-toolbar">
+      <h2>Lab research job</h2>
+      <span
+        class="data-status"
+        role="status"
+        aria-label="Research job status"
+        data-tone={status?.state === 'completed'
+          ? 'positive'
+          : status?.state === 'failed'
+            ? 'caution'
+            : undefined}
+      >
+        {status ? status.state[0].toUpperCase() + status.state.slice(1) : 'Saved'}
+      </span>
+    </header>
+    {#if status?.reason}<p class="data-muted">{status.reason}</p>{/if}
+    {#if status && !terminal}
+      <progress value={status.progress} aria-label="Lab research progress"></progress>
+    {/if}
     {#if status?.partial}
-      <p>
-        Attempt {status.attempt} · {status.partial.completed} of {status.partial.total} trials · {status
-          .partial.censored} censored
-      </p>
-      <p>Histogram counts {status.partial.histogram.join(', ')}</p>
+      <dl class="data-metrics">
+        <div>
+          <dt>Attempt</dt>
+          <dd>{status.attempt}</dd>
+        </div>
+        <div>
+          <dt>Trials completed</dt>
+          <dd>{status.partial.completed} / {status.partial.total}</dd>
+        </div>
+        <div>
+          <dt>Censored</dt>
+          <dd>{status.partial.censored}</dd>
+        </div>
+      </dl>
+      <EscapeHistogram counts={status.partial.histogram} />
     {/if}
     {#if busy && !watchingAutomatically}
       <button onclick={() => controller?.abort()}>Stop watching research</button>
     {:else if !busy}
-      <button onclick={reconnect}>Reconnect research job</button>
-      {#if !terminal}<button onclick={() => manage('cancel')}>Cancel research job</button>{/if}
-      <button onclick={() => manage('delete')} disabled={!!status && !terminal}
-        >Delete research job</button
-      >
-      <button
-        onclick={() =>
-          execute(async () => {
-            await del(jobKey)
-            clearTicket()
-          })}>Forget research ticket</button
-      >
+      <div class="data-actions">
+        <button onclick={reconnect}>Reconnect research job</button>
+        {#if !terminal}<button onclick={() => manage('cancel')}>Cancel research job</button>{/if}
+        <button class="danger" onclick={() => manage('delete')} disabled={!!status && !terminal}
+          >Delete research job</button
+        >
+        <button
+          onclick={() =>
+            execute(async () => {
+              await del(jobKey)
+              clearTicket()
+            })}>Forget research ticket</button
+        >
+      </div>
     {/if}
   {/if}
-  {#if message}<p role="alert">{message}</p>{/if}
+  {#if message}<p role="alert" class="data-feedback">{message}</p>{/if}
   {#if evidence}
-    <details>
-      <summary>Verified research evidence · {evidence.evidence?.status ?? 'Complete'}</summary>
-      {#if evidence.solverRequest?.kind === 'polynomial'}
-        {#each evidence.evidence.roots ?? [] as root}
-          <p>
-            {[root.point]
-              .flat()
-              .map((value, i) => (evidence?.evidence.variables?.[i] ?? '') + ' = ' + value)
-              .join(' · ')}
-            · residual {root.residual.toExponential(3)}
-          </p>
-        {/each}
-      {:else if evidence.solverRequest?.kind === 'discover'}
-        {#each evidence.evidence.cores ?? [] as core}
-          <p>
-            {core.species.join(' + ')} · {core.reactions.join(', ')} · minimum production {core.minimumProduction}
-          </p>
-        {/each}
-      {/if}
-      <pre>{JSON.stringify(evidence, null, 2)}</pre>
+    <div class="data-toolbar">
+      <h3>Verified research evidence</h3>
+      <span
+        class="data-status"
+        data-tone={evidence.evidence.status === 'witnessFound' ? 'positive' : undefined}
+      >
+        {evidenceLabel(evidence.evidence.status)}
+      </span>
+      <button
+        onclick={() =>
+          savedBytes &&
+          download('research-evidence.json', new Blob([savedBytes], { type: 'application/json' }))}
+        ><Download />Download research evidence</button
+      >
+    </div>
+    {#if evidence.solverRequest?.kind === 'polynomial' && evidence.evidence.roots?.length}
+      <details class="data-disclosure">
+        <summary>Polynomial roots</summary>
+        <div class="data-disclosure-body">
+          <div class="data-table" data-scroll>
+            <table aria-label="Verified polynomial roots">
+              <thead
+                ><tr
+                  ><th scope="col">Root</th><th scope="col">Species</th><th scope="col" class="numeric"
+                    >Concentration (µM)</th
+                  ><th scope="col" class="numeric">Residual</th></tr
+                ></thead
+              >
+              <tbody>
+                {#each evidence.evidence.roots as root, rootIndex}
+                  {#each [root.point].flat() as value, i}
+                    <tr
+                      ><th scope="row">{rootIndex + 1}</th><td
+                        >{evidence.evidence.variables?.[i] ?? i + 1}</td
+                      >
+                      <td class="numeric" title={String(value)}>{reading(value)}</td><td class="numeric"
+                        >{residual(root.residual)}</td
+                      >
+                    </tr>
+                  {/each}
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    {:else if evidence.solverRequest?.kind === 'discover' && evidence.evidence.cores?.length}
+      <details class="data-disclosure">
+        <summary>Discovered cores</summary>
+        <div class="data-disclosure-body">
+          <div class="data-table" data-scroll>
+            <table aria-label="Verified cores">
+              <thead
+                ><tr
+                  ><th scope="col">Species</th><th scope="col">Reactions</th><th
+                    scope="col"
+                    class="numeric">Minimum production</th
+                  ></tr
+                ></thead
+              >
+              <tbody>
+                {#each evidence.evidence.cores as core}
+                  <tr
+                    ><th scope="row">{core.species.join(' + ')}</th><td>{core.reactions.join(', ')}</td
+                    ><td class="numeric">{reading(core.minimumProduction)}</td></tr
+                  >
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    {:else if evidence.evidence.witness && !Array.isArray(evidence.evidence.witness)}
+      <ValueTable
+        label="Verified fluxes"
+        rowLabel="Reaction"
+        valueLabel="Flux"
+        rows={Object.entries(evidence.evidence.witness)}
+      />
+    {/if}
+    <details class="data-disclosure">
+      <summary>Raw evidence</summary>
+      <div class="data-disclosure-body"><pre>{JSON.stringify(evidence, null, 2)}</pre></div>
     </details>
-    <button
-      onclick={() =>
-        savedBytes &&
-        download('research-evidence.json', new Blob([savedBytes], { type: 'application/json' }))}
-      >Download research evidence</button
-    >
   {/if}
 </section>
-
-<style>
-  section:empty {
-    display: none;
-  }
-  pre {
-    max-height: 18rem;
-    overflow: auto;
-    font-size: 0.8rem;
-  }
-  progress {
-    width: min(100%, 20rem);
-  }
-</style>

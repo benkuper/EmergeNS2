@@ -95,12 +95,14 @@
   }
 </script>
 
-<section class="euler-sweep" aria-label="Euler sweep">
+<section class="data-card" aria-label="Euler sweep">
   <h2>Euler sweep</h2>
   {#if supportsSweep(spec)}
-    <p>Vary one starting concentration and compare the final concentrations across trials.</p>
+    <p class="data-muted">
+      Vary one starting concentration and compare the final concentrations across trials.
+    </p>
     <form onsubmit={run}>
-      <fieldset disabled={busy}>
+      <fieldset class="data-fields" disabled={busy}>
         <label
           >Starting species
           <select
@@ -138,12 +140,15 @@
             <option value="webgpu">WebGPU · f32 preview</option>
           </select>
         </label>
-        <button type="submit">Run Euler sweep</button>
       </fieldset>
-      {#if busy}
-        <progress value={progress} aria-label="Euler sweep progress"></progress>
-        <button type="button" onclick={() => runner?.close()}>Cancel sweep</button>
-      {/if}
+      <div class="data-actions">
+        {#if busy}
+          <progress value={progress} aria-label="Euler sweep progress"></progress>
+          <button type="button" onclick={() => runner?.close()}>Cancel sweep</button>
+        {:else}
+          <button class="primary" type="submit">Run Euler sweep</button>
+        {/if}
+      </div>
     </form>
   {:else}
     <p>Choose Euler and remove feeds, diffusion and equilibrium stopping to run a sweep.</p>
@@ -156,12 +161,15 @@
       {#if result.output.fallback}
         · WebGPU fallback ({result.output.fallback}){/if}
     </p>
-    <label
-      >Final species
-      <select bind:value={endpoint}>
-        {#each shape as item, index (item.id)}<option value={index}>{item.name}</option>{/each}
-      </select>
-    </label>
+    <div class="data-toolbar">
+      <label class="data-field"
+        >Final species
+        <select bind:value={endpoint}>
+          {#each shape as item, index (item.id)}<option value={index}>{item.name}</option>{/each}
+        </select>
+      </label>
+      <button onclick={exportSweep}>Export sweep JSON</button>
+    </div>
     <TracePlot
       data={[
         result.request.initials,
@@ -180,26 +188,15 @@
       label="Final concentration (µM)"
       height={220}
     />
-    <button onclick={exportSweep}>Export sweep JSON</button>
   {/if}
 </section>
 
 <style>
-  .euler-sweep {
-    margin-top: 1.25rem;
-  }
-  fieldset {
-    padding: 0;
-    border: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 0.5rem;
+  form {
+    display: grid;
+    gap: 8px;
   }
   label {
     display: grid;
-  }
-  input {
-    width: 7rem;
   }
 </style>

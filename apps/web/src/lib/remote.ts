@@ -9,7 +9,6 @@ export class RemoteJobCancelled extends Error {
 }
 export async function request(
   base: string,
-  token: string,
   path: string,
   method = 'GET',
   body?: RunSpec | RunSpec[],
@@ -18,7 +17,6 @@ export async function request(
   const response = await fetch(base + '/jobs' + path, {
     method,
     headers: {
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
       'Content-Type': 'application/json',
       ...(key ? { 'Idempotency-Key': key } : {}),
     },
@@ -28,15 +26,15 @@ export async function request(
     body: body ? JSON.stringify(body) : undefined,
   })
   if (!response.ok)
-    throw Error('Lab request failed (' + response.status + '). Check your token, quotas or job expiry.')
+    throw Error('Lab request failed (' + response.status + '). Check job limits or expiry.')
   if (response.status !== 204) return response.json()
 }
-export async function submit(base: string, token: string, spec: RunSpec | RunSpec[]) {
+export async function submit(base: string, spec: RunSpec | RunSpec[]) {
   const previous = await get('pending-submit')
   const snapshot = JSON.stringify(spec)
   const key = previous?.spec === snapshot ? previous.key : crypto.randomUUID()
   await set('pending-submit', { key, spec: snapshot })
-  const { id } = await request(base, token, '', 'POST', spec, key)
+  const { id } = await request(base, '', 'POST', spec, key)
   if (typeof id !== 'string' || !/^[a-zA-Z0-9-]+$/.test(id)) throw Error('Invalid ticket')
   const ticket = { id, cursor: 0 }
   await set('ticket', ticket)
@@ -45,19 +43,18 @@ export async function submit(base: string, token: string, spec: RunSpec | RunSpe
 }
 export async function poll(
   base: string,
-  token: string,
   t: Ticket,
   progress: (p: number) => void,
 ): Promise<ResultManifest[]> {
   for (;;) {
-    const row = await request(base, token, '/' + t.id)
+    const row = await request(base, '/' + t.id)
     progress(row.progress)
     if (row.lastEvent > t.cursor) {
       t.cursor = row.lastEvent
       await set('ticket', t)
     }
     if (row.state === 'completed') {
-      const response = await request(base, token, '/' + t.id + '/result')
+      const response = await request(base, '/' + t.id + '/result')
       const outputs = Array.isArray(response) ? response : [response]
       if (!outputs.length || outputs.length > 4) throw Error('Invalid batch size')
       for (const out of outputs) {

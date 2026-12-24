@@ -2,6 +2,7 @@
   import type { RunSpec } from '@core/contracts/types'
   import { estimate } from '@core/workbench'
   import { supportsSpatialGrid } from '@core/workbench/grid'
+  import { escapeAnalysisLimitSeconds } from './escape-ensemble'
   import {
     exceedsLocalRunLimit,
     localAnalysisLimitSeconds,
@@ -61,7 +62,7 @@
     localOutputLimited ? 'Output limit exceeded' : 'Available',
     localRunHelp,
   )}
-  {@render chip('Local analysis', 'limited', `${localAnalysisLimitSeconds} s limit`)}
+  {@render chip('Local analysis', 'limited', `${localAnalysisLimitSeconds} s limit · escape ${escapeAnalysisLimitSeconds} s`)}
   {@render chip(
     'Spatial grid',
     gridSupported ? 'limited' : 'unavailable',
@@ -81,14 +82,13 @@
         'Lab runs',
         Number.isFinite(lab.retention) ? 'limited' : 'available',
         Number.isFinite(lab.retention) ? `${lab.retention} h retention` : 'Available',
-        lab.automatic ? 'Automatic access is ready.' : 'Private lab jobs use a lab token.',
       )}
     {:else}
       {@render chip('Lab runs', 'unavailable', lab ? 'Method unsupported' : 'Unavailable')}
     {/if}
     {@render capabilityChip('Lab studies', labStudies, Object.keys(studyNames).length)}
     {#if import.meta.env.VITE_LOCAL_Z3_MODULE && !lab}
-      {@render chip('Local Z3', 'limited', 'PAC verification')}
+      {@render chip('Local Z3', 'available', 'Core discovery, PAC and CAC')}
     {:else}
       {@render capabilityChip('Z3 jobs', labZ3, Object.keys(z3Names).length)}
     {/if}

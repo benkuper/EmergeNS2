@@ -32,7 +32,6 @@ services:
     <<: *lab
     environment:
       <<: *env
-      LAB_USERS: ${LAB_USERS:?Set token map}
       LAB_BIND: 0.0.0.0:7300
   runner:
     <<: *lab

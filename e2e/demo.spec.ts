@@ -13,7 +13,11 @@ test('edit, run and inspect; atomic script and observer', async ({ page }) => {
   await tab('Extensions')
   await tab('Script')
   await click('Preview edits')
-  await expect(page.getByText('A · 10 → 20 µM')).toBeVisible()
+  await expect(
+    page
+      .getByRole('table', { name: 'Proposed concentration changes' })
+      .getByRole('row', { name: 'A 10 20' }),
+  ).toBeVisible()
   await click('Apply changes')
   await tab('Model')
   await expect(page.getByLabel('Initial A')).toHaveValue('20')

@@ -110,7 +110,7 @@ try {
       signal: AbortSignal.timeout(1000),
     }).catch(() => null)
     if (response?.ok) {
-      assert.deepEqual(await response.json(), { apiBase: '/api/v1', automatic: true })
+      assert.deepEqual(await response.json(), { apiBase: '/api/v1' })
       break
     }
     assert(attempt < 10, 'Desktop workbench did not respond')

@@ -8,7 +8,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/reproduce-path.py
-      - run: bash scripts/solver-ci.sh
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the native solver image
+        uses: docker/build-push-action@v7
+        with:
+          context: services/solvers
+          tags: emergens-solvers
+          load: true
+          cache-from: type=gha,scope=verify-solvers
+          cache-to: type=gha,scope=verify-solvers,mode=max,ignore-error=true
+      - run: bash scripts/solver-ci.sh --no-build
   preview:
     runs-on: ubuntu-latest
     services:
@@ -32,7 +41,6 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo install wasm-bindgen-cli --version 0.2.114 --locked
       - run: pnpm install --frozen-lockfile
       - run: pnpm generate && pnpm status && git diff --exit-code
       - run: node scripts/check-compatibility.mjs
@@ -52,11 +60,31 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:ci@localhost/postgres
           LAB_CI_CAPPED_VOLUME: '1'
+      - uses: ./.github/actions/build-wasm
       - run: pnpm build && pnpm check && pnpm test
       - run: pnpm exec playwright install --with-deps chromium
       - run: node apps/web/check-storage.mjs
       - run: pnpm e2e
-      - run: bash scripts/lab-ci.sh
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the Lab API and runner image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          tags: emergens-api,emergens-runner
+          load: true
+          cache-from: type=gha,scope=verify-lab
+          cache-to: type=gha,scope=verify-lab,mode=max,ignore-error=true
+      - name: Build the Lab solver image
+        uses: docker/build-push-action@v7
+        with:
+          context: services/solvers
+          tags: emergens-solvers
+          load: true
+          cache-from: type=gha,scope=verify-solvers
+      - run: bash scripts/lab-ci.sh --no-build
+        env:
+          COMPOSE_PROJECT_NAME: emergens
       - run: pnpm build && pnpm e2e
         env:
           BASE_PATH: /lab

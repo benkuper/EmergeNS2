@@ -30,7 +30,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-08 | Passed | Playwright edits rate, saves JSON, reloads and compares recorded values. |
 | EN-09 | Passed | Script preview, apply and undo plus persisted schema-based threshold tested in browser. |
 | EN-10 | Passed | Five public design-kit contributions with sandboxed handlers. Fixture checks and browser monitor passed. |
-| EN-11 | Passed | Axum /api/v1/jobs accepts authorized RunSpec. PostgreSQL integration test compares native values and denies invalid tokens. |
+| EN-11 | Passed | Axum /api/v1/jobs accepts RunSpec without credentials. The PostgreSQL integration test compares native values. |
 | EN-12 | Passed | Keyboard edits, graph, multiplicity and undo in e2e/graph.spec.ts. |
 | EN-13 | Passed | Rust kinetics tests cover mass balance, repeated IDs, chemostats and flows. Arrhenius converter tested. |
 | EN-14 | Passed | Seeded chain and composition generators. Vitest checks reproducible digests and composition rules. |
@@ -45,9 +45,9 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-23 | Passed | Rust unequal-volume mass balance and instability tests passed. |
 | EN-24 | Passed | Patch replay frame checked against selected CSV data. |
 | EN-25 | Passed | Rust block mean, rejected unbounded memory and worker timeout checked in Vitest and Playwright. |
-| EN-26 | Passed | Static fallback and authorized remote run tested. PostgreSQL HTTP tests deny foreign identities. |
+| EN-26 | Passed | Browser tests cover automatic routing and local fallback. The PostgreSQL HTTP test retrieves retained jobs by ID. |
 | EN-27 | Passed | PostgreSQL test covers quota, cancellation, expired lease reclaim and stale publication rejection. |
-| EN-28 | Passed | SSE, owner checks, immutable f64 artifacts and expiry sweep tested on PostgreSQL. |
+| EN-28 | Passed | SSE replay, immutable f64 artifacts and expiry sweep tested on PostgreSQL. |
 | EN-29 | Passed | Browser test checks explicit approval, single submission, reconnect and deletion. |
 | EN-30 | Passed | Digest rejection and fuel-limited mean checked. [CI](https://github.com/benkuper/EmergeNS2/actions/runs/51620424480) ran Z3 and msolve in a network-disabled, read-only container. |
 | EN-31 | Passed | Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/benkuper/EmergeNS2/actions/runs/51618943513). |

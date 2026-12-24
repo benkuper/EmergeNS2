@@ -93,7 +93,6 @@ function devWasm(): Plugin {
 
 function devLab(): Plugin {
   const origin = process.env.EMERGENS_DEV_LAB_ORIGIN
-  const token = process.env.EMERGENS_DEV_LAB_TOKEN
   return {
     name: 'emergens-dev-lab',
     apply: 'serve',
@@ -106,29 +105,10 @@ function devLab(): Plugin {
         if (!origin) return
         const deployment = `${server.config.base}deployment.json`
         server.middlewares.use((req, res, next) => {
-          const path = req.url?.split('?')[0]
-          const host = req.headers.host ?? ''
-          const loopback =
-            /^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$/i.test(host) &&
-            ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
-          const automatic = Boolean(token && loopback)
-          if (path?.startsWith('/api/v1/') && automatic) {
-            // Only the local workbench can use the credential added by this proxy.
-            const originHeader = req.headers.origin
-            const fetchSite = req.headers['sec-fetch-site']
-            if (
-              (originHeader && originHeader !== `http://${host}`) ||
-              (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
-            ) {
-              res.statusCode = 403
-              return res.end()
-            }
-            req.headers.authorization ??= `Bearer ${token}`
-          }
-          if (path !== deployment) return next()
+          if (req.url?.split('?')[0] !== deployment) return next()
           res.setHeader('Content-Type', 'application/json')
           res.setHeader('Cache-Control', 'no-store')
-          res.end(JSON.stringify({ apiBase: '/api/v1', automatic }))
+          res.end(JSON.stringify({ apiBase: '/api/v1' }))
         })
       },
     },

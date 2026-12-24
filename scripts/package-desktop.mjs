@@ -26,6 +26,19 @@ if (!pnpm) throw Error('Run pnpm package:desktop from the repository root')
 const output = resolve('target/desktop/downloads')
 const cargoTarget = resolve('target/desktop/rust')
 const buildEnv = { ...process.env, CARGO_TARGET_DIR: cargoTarget }
+const releaseConfig = []
+const releaseTag = process.env.EMERGENS_RELEASE_TAG
+if (releaseTag) {
+  const match = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:b([1-9]\d*))?$/.exec(releaseTag)
+  if (!match) throw Error(`Invalid release tag ${releaseTag}`)
+  const [, base, beta] = match
+  // macOS bundle metadata uses a three-part numeric version.
+  const version = beta && process.platform !== 'darwin' ? `${base}-beta.${beta}` : base
+  const configPath = resolve('target/desktop/release-tauri.conf.json')
+  mkdirSync(resolve('target/desktop'), { recursive: true })
+  writeFileSync(configPath, JSON.stringify({ version }))
+  releaseConfig.push('--config', configPath)
+}
 const nativeLab = await prepareLabArchive()
 if (process.argv.includes('--lab-only')) process.exit(0)
 buildEnv.EMERGENS_LAB_ARCHIVE_X64 = process.arch === 'x64' ? nativeLab : labArchive('x64')
@@ -70,6 +83,7 @@ run(
     'local-lab',
     '--target',
     target,
+    ...releaseConfig,
     ...(skipBundle ? ['--no-bundle'] : ['--bundles', bundle]),
     '--',
     '--locked',

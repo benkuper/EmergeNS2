@@ -41,7 +41,7 @@
   },
   "EN-11": {
     "done": true,
-    "note": "Axum /api/v1/jobs accepts authorized RunSpec. PostgreSQL integration test compares native values and denies invalid tokens."
+    "note": "Axum /api/v1/jobs accepts RunSpec without credentials. The PostgreSQL integration test compares native values."
   },
   "EN-12": {
     "done": true,
@@ -101,7 +101,7 @@
   },
   "EN-26": {
     "done": true,
-    "note": "Static fallback and authorized remote run tested. PostgreSQL HTTP tests deny foreign identities."
+    "note": "Browser tests cover automatic routing and local fallback. The PostgreSQL HTTP test retrieves retained jobs by ID."
   },
   "EN-27": {
     "done": true,
@@ -109,7 +109,7 @@
   },
   "EN-28": {
     "done": true,
-    "note": "SSE, owner checks, immutable f64 artifacts and expiry sweep tested on PostgreSQL."
+    "note": "SSE replay, immutable f64 artifacts and expiry sweep tested on PostgreSQL."
   },
   "EN-29": {
     "done": true,

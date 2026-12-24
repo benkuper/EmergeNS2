@@ -8,6 +8,21 @@ function run(command, ...args) {
 }
 
 const target = 'wasm32-unknown-unknown'
+const wasmDir = 'apps/web/src/lib/wasm'
+const reuseWasm = process.env.EMERGENS_PREBUILT_WASM === '1'
+const setup = process.argv.includes('--setup')
+const outputs = [
+  'mean.wasm',
+  'web_bindings.js',
+  'web_bindings.d.ts',
+  'web_bindings_bg.wasm',
+  'web_bindings_bg.wasm.d.ts',
+]
+if (reuseWasm && !setup && outputs.every((name) => existsSync(`${wasmDir}/${name}`))) {
+  console.log('Using prepared WebAssembly assets')
+  process.exit(0)
+}
+
 const cliRoot = '.tools/wasm-bindgen-cli'
 const suffix = process.platform === 'win32' ? '.exe' : ''
 const managedCli = `${cliRoot}/bin/wasm-bindgen${suffix}`
@@ -21,7 +36,7 @@ let bindgen = candidates.find(
     spawnSync(cli, ['--version'], { encoding: 'utf8' }).stdout?.trim() === `wasm-bindgen ${version}`,
 )
 
-if (process.argv.includes('--setup')) {
+if (setup || reuseWasm) {
   const targets = execFileSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
   if (!targets.split(/\s+/).includes(target)) run('rustup', 'target', 'add', target)
   if (!bindgen) {
@@ -59,6 +74,6 @@ run(
   '--target',
   'web',
   '--out-dir',
-  'apps/web/src/lib/wasm',
+  wasmDir,
 )
-copyFileSync('target/mean.wasm', 'apps/web/src/lib/wasm/mean.wasm')
+copyFileSync('target/mean.wasm', `${wasmDir}/mean.wasm`)

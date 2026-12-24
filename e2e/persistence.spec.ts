@@ -48,5 +48,7 @@ test('large run survives draft restore', async ({ page }) => {
   await expect(page.getByText('Runs · 1')).toBeVisible()
   await page.getByRole('tab', { name: 'Results', exact: true }).click()
   await page.getByRole('tab', { name: 'Stats', exact: true }).click()
-  await expect(page.getByText(/2001 observations/)).toBeVisible()
+  const summary = page.getByRole('region', { name: 'Run summary' })
+  await expect(summary.getByText('Observations', { exact: true })).toBeVisible()
+  await expect(summary.getByText('2,001', { exact: true })).toBeVisible()
 })

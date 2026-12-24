@@ -1,20 +1,24 @@
-name: Deploy GitHub Pages
+name: Deploy Pages and publish releases
 
 on:
   push:
     branches: [main]
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+b[1-9][0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+b[1-9]'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: github-pages
+  group: ${{ github.ref_type == 'tag' && format('release-{0}', github.ref_name) || 'github-pages' }}
   cancel-in-progress: false
 
 jobs:
   mac-intel-lab:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
     name: Prepare Intel macOS Lab runtime
     runs-on: macos-15-intel
     steps:
@@ -35,10 +39,12 @@ jobs:
           compression-level: 0
 
   desktop:
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') }}
     needs: mac-intel-lab
     name: Package ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
+    env:
+      EMERGENS_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -78,8 +84,8 @@ jobs:
           workspaces: |
             . -> target
             apps/desktop/src-tauri -> ../../../target/desktop/rust
-      - run: cargo install wasm-bindgen-cli --version 0.2.114 --locked
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/build-wasm
       - if: runner.os != 'macOS'
         run: pnpm package:desktop
         env:
@@ -147,8 +153,8 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo install wasm-bindgen-cli --version 0.2.114 --locked
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/build-wasm
       - uses: actions/cache@v4
         id: z3-wasm
         with:
@@ -210,3 +216,24 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v5
         id: publish
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: downloads
+      - name: Publish the verified desktop downloads
+        working-directory: downloads
+        run: bash ../scripts/publish-release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

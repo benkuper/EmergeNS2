@@ -7,7 +7,8 @@
     views,
     selected = $bindable(),
     actions,
-  }: { label: string; views: View[]; selected?: string; actions?: Snippet } = $props()
+    inline = false,
+  }: { label: string; views: View[]; selected?: string; actions?: Snippet; inline?: boolean } = $props()
 
   const uid = $props.id()
   const active = $derived(views.find((view) => view.id === selected) ?? views[0])
@@ -43,7 +44,7 @@
   }
 </script>
 
-<div class="panel-views">
+<div class={['panel-views', { 'inline-views': inline }]}>
   <div class="panel-view-bar">
     <div class="panel-view-tabs" role="tablist" aria-label={label}>
       {#each views as view, index (view.id)}

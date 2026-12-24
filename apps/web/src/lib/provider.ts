@@ -38,7 +38,6 @@ export function start(
 }
 export type LabCapabilities = {
   apiBase: string
-  automatic: boolean
   retention: number
   batch: number
   methods: string[]
@@ -64,7 +63,7 @@ export function supportsNativeAnalysis(
   )
 }
 export async function discover(base: string): Promise<LabCapabilities | null> {
-  const { apiBase, automatic } = await (
+  const { apiBase } = await (
     await fetch(base + '/deployment.json', { signal: AbortSignal.timeout(3000) })
   ).json()
   if (apiBase === null) return null
@@ -86,7 +85,6 @@ export async function discover(base: string): Promise<LabCapabilities | null> {
     Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []
   return {
     apiBase,
-    automatic: automatic === true,
     retention: c.retentionHours,
     batch: c.maxBatch ?? 1,
     methods: list(c.methods),

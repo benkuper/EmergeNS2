@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
-docker build -t emergens-solvers services/solvers
+if [[ ${1:-} != --no-build ]]; then
+  docker build -t emergens-solvers services/solvers
+fi
 docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m \
  --memory=256m --cpus=1 --pids-limit=16 --cap-drop=ALL --security-opt=no-new-privileges \
  -v "$PWD/fixtures:/fixtures:ro" -v "$PWD/services/solvers:/tests:ro" \

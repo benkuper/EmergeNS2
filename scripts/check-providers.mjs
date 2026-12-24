@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { initSync, Simulation, analyze } from '../apps/web/src/lib/wasm/web_bindings.js'
 
-const { LAB_TEST_URL, LAB_TEST_TOKEN } = process.env
-assert(LAB_TEST_TOKEN && LAB_TEST_URL, 'Set LAB_TEST_TOKEN and LAB_TEST_URL for a disposable lab')
+const { LAB_TEST_URL } = process.env
+assert(LAB_TEST_URL, 'Set LAB_TEST_URL for a disposable lab')
 initSync({ module: readFileSync('apps/web/src/lib/wasm/web_bindings_bg.wasm') })
 const decay = JSON.parse(readFileSync('fixtures/decay.json', 'utf8'))
 const specs = [
@@ -31,7 +31,6 @@ const call = async (path = '', method = 'GET', body) =>
     redirect: 'error',
     signal: AbortSignal.timeout(10000),
     headers: {
-      Authorization: 'Bearer ' + LAB_TEST_TOKEN,
       'Content-Type': 'application/json',
       'Idempotency-Key': key,
     },

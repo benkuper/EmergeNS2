@@ -11,7 +11,8 @@
   import { speciesColors } from '$lib/species-colors'
   import { trackHelp } from '$lib/hover-help'
   import { retainRows, selectRow, type ListSelection, type SelectionMode } from '$lib/list-selection'
-  import { archive, restore, csv } from '@core/workbench/storage'
+  import { archive, restore } from '@core/workbench/storage'
+  import RunSamples from '$lib/RunSamples.svelte'
   import { isLegacyProject, migrateLegacyProject } from '@core/workbench/legacy'
   import { inspect } from '@core/extension-sdk/loader.js'
   import { compose, barrierFromRate } from '@core/workbench/composition'
@@ -186,7 +187,7 @@
   async function manage(action: string) {
     if (!ticket || !lab) return
     try {
-      await request(lab.apiBase, labToken(lab), '/' + ticket.id + action, action ? 'POST' : 'DELETE')
+      await request(lab.apiBase, '/' + ticket.id + action, action ? 'POST' : 'DELETE')
       if (!action) {
         ticket = undefined
         await set('ticket', null)
@@ -197,15 +198,9 @@
   }
   let discoveredLab = $state.raw<Awaited<ReturnType<typeof discover>>>(),
     lab = $derived(discoveredLab ?? null),
-    runLocation = $state<'auto' | 'device' | 'lab'>('auto'),
-    token = $state('')
+    runLocation = $state<'auto' | 'device' | 'lab'>('auto')
   let labDiscovery: Promise<Awaited<ReturnType<typeof discover>>> | undefined
   const findLab = () => labDiscovery ?? Promise.resolve(null)
-  function labToken(connection: NonNullable<typeof lab>) {
-    if (connection.automatic) return ''
-    if (!token.trim()) throw Error('Enter your lab token in Run settings.')
-    return token.trim()
-  }
   let batch = $state(false)
   let secondInitial = $state(5)
   let submission = $derived.by(() => {
@@ -957,16 +952,15 @@
       const connection = requiredLab || preferLab ? (lab ?? (await findLab())) : null
       let out: ResultManifest | undefined
       let usedFallback = false
-      if (requiredLab || (connection?.automatic && connection.methods.includes(frozen.method))) {
+      if (requiredLab || connection?.methods.includes(frozen.method)) {
         try {
           if (!connection) throw Error('Lab unavailable')
-          const credential = labToken(connection)
           if (!reconnect) {
             if (!connection.methods.includes(frozen.method)) throw Error('Method unavailable on this lab')
-            ticket = await submit(connection.apiBase, credential, input)
+            ticket = await submit(connection.apiBase, input)
           }
           if (!ticket) throw Error('No saved lab job')
-          const outputs = await poll(connection.apiBase, credential, ticket, (p) => (progress = p))
+          const outputs = await poll(connection.apiBase, ticket, (p) => (progress = p))
           out = outputs[0]
           replaceRuns([
             ...outputs.slice(1),
@@ -1187,11 +1181,26 @@
     </div>
   </header>
   {#if lab && (runLocation === 'lab' || ticket)}
-    <section class="lab-review" transition:slide={{ duration: reduced ? 0 : 160 }}>
+    <section class="lab-review data-card" aria-label="Lab run" transition:slide={{ duration: reduced ? 0 : 160 }}>
+      <header class="data-toolbar">
+        <div>
+          <h2>Lab run</h2>
+          {#if ticket}<p class="data-code">Job {ticket.id}</p>{/if}
+        </div>
+        {#if ticket}
+          <div class="data-actions">
+            <button disabled={busy} onclick={() => run(undefined, true)}>Reconnect</button>
+            <button onclick={() => manage('/cancel')}>Cancel lab job</button>
+            <button class="danger" disabled={busy} onclick={() => manage('')}>Delete lab copy</button>
+            <button disabled={busy} onclick={() => { ticket = undefined; set('ticket', null) }}>Detach</button>
+          </div>
+        {/if}
+      </header>
       {#if runLocation === 'lab'}
+        <div class="data-toolbar">
         {#if lab.batch >= 2}
           <label><input type="checkbox" bind:checked={batch} disabled={busy} />Include a second initial condition</label>
-          {#if batch}<label
+          {#if batch}<label class="data-field"
               >Second {spec.model.species[0].name} level · µM<input
                 type="number"
                 step="any"
@@ -1201,25 +1210,9 @@
               /></label
             >{/if}
         {/if}
-        <details>
-          <summary>Lab run inputs · retained for {lab.retention} hours</summary>
-          <pre>{JSON.stringify(submission, null, 2)}</pre>
-        </details>
-      {/if}
-      {#if ticket}
-        <p>Job {ticket.id}</p>
-        <div class="actions">
-          <button disabled={busy} onclick={() => run(undefined, true)}>Reconnect</button>
-          <button onclick={() => manage('/cancel')}>Cancel lab job</button>
-          <button disabled={busy} onclick={() => manage('')}>Delete lab copy</button>
-          <button
-            disabled={busy}
-            onclick={() => {
-              ticket = undefined
-              set('ticket', null)
-            }}>Detach</button
-          >
+          <button onclick={() => download('lab-inputs.json', JSON.stringify(submission, null, 2))}><Download />Download inputs</button>
         </div>
+        <p class="data-muted">{spec.method.toUpperCase()} · {spec.duration} s · {lab.retention} h retention</p>
       {/if}
     </section>
   {/if}
@@ -1584,32 +1577,7 @@
 
 {#snippet resultSamples()}
   {#if result}
-    <div class="sample-toolbar">
-      <div class="sample-columns" role="group" aria-label="CSV columns">
-        <small>CSV columns</small>
-        {#each result.spec.model.species as s}<label
-            ><input type="checkbox" value={s.id} bind:group={columns} />{s.id}</label
-          >{/each}
-      </div>
-      <button disabled={!columns.length} onclick={() => download('trace.csv', csv(result, columns))}
-        >Export CSV</button
-      >
-    </div>
-    <div class="sample-table">
-      <table>
-        <thead
-          ><tr
-            ><th>Time · s</th>{#each result.spec.model.species as s}<th>{s.name} · µM</th>{/each}</tr
-          ></thead
-        ><tbody>
-          {#each result.t.slice(0, 100) as t, i}<tr
-              ><td>{+t.toPrecision(6)}</td>{#each result.values as col}<td>{+col[i].toPrecision(6)}</td
-                >{/each}</tr
-            >{/each}
-        </tbody>
-      </table>
-    </div>
-    <small>Showing {Math.min(100, result.t.length)} of {result.t.length} samples</small>
+    {#key result}<RunSamples {result} bind:columns />{/key}
   {:else}
     {@render resultEmpty()}
   {/if}
@@ -1653,19 +1621,29 @@
       /></label
     >
     {#if candidate}
-      <h2>Review {candidate.manifest.id} · {candidate.manifest.version}</h2>
-      <pre>{candidate.digest}</pre>
-      <ul class="extensions-list">
-        {#each candidate.manifest.contributions as c (c.id)}
-          <li>
-            {c.title}{#if c.permissions.length}<br /><small>{c.permissions.join(', ')}</small>{/if}
-          </li>
-        {/each}
-      </ul>
-      <div class="actions">
-        <button class="primary" onclick={install}>Approve and install</button>
-        <button onclick={() => (candidate = undefined)}>Decline</button>
-      </div>
+      <section class="data-card" aria-label="Package review">
+        <header class="data-toolbar">
+          <div><h2>{candidate.manifest.id}</h2><p class="data-muted">Version {candidate.manifest.version}</p></div>
+          <div class="data-actions">
+            <button onclick={() => (candidate = undefined)}>Decline</button>
+            <button class="primary" onclick={install}>Approve and install</button>
+          </div>
+        </header>
+        <div class="data-table">
+          <table aria-label="Package permissions">
+            <thead><tr><th scope="col">Contribution</th><th scope="col">Permissions</th></tr></thead>
+            <tbody>
+              {#each candidate.manifest.contributions as c (c.id)}
+                <tr><th scope="row">{c.title}</th><td>{c.permissions.join(', ') || 'None'}</td></tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <details class="data-disclosure">
+          <summary>Package digest</summary>
+          <div class="data-disclosure-body data-code">{candidate.digest}</div>
+        </details>
+      </section>
     {/if}
   {/if}
   {#if activePacks.length}
@@ -1710,33 +1688,51 @@
     {#if savedScript}<button onclick={() => (script = savedScript)}>Load saved command</button>{/if}
     <button onclick={() => (script = template)}>Restore template</button>
   </div>
-  {#if proposedFeed && feedRevision === model.revision}<section>
+  {#if proposedFeed && feedRevision === model.revision}<section class="data-card" aria-label="Proposed feed">
+      <header class="data-toolbar">
       <h2>Proposed feed</h2>
-      <p>{proposedFeed.speciesId} +{proposedFeed.amount} µM at step {proposedFeed.step}</p>
-      <button
+      <button class="primary"
         onclick={() => {
           edit((s) => s.model.pulses.push(proposedFeed!))
           proposedFeed = undefined
         }}>Apply feed</button
       >
+      </header>
+      <dl class="data-metrics">
+        <div><dt>Species</dt><dd>{proposedFeed.speciesId}</dd></div>
+        <div><dt>Amount (µM)</dt><dd>{proposedFeed.amount}</dd></div>
+        <div><dt>Step</dt><dd>{proposedFeed.step}</dd></div>
+      </dl>
     </section>{/if}
   {@render extensionProposal('script')}
 {/snippet}
 
 {#snippet extensionProposal(source: Pack | 'script')}
-  {#if pending && toolSource === source}<section>
+  {#if pending && toolSource === source}<section class="data-card" aria-label="Proposed starting levels">
+    <header class="data-toolbar">
       <h2>Proposed starting levels</h2>
-      {#each pending.ops as op}<p>
-          {op.speciesId} · {model.species.find((s) => s.id === op.speciesId)?.initial} → {op.value} µM
-        </p>{/each}
-      <div class="actions">
+      <div class="data-actions">
+        <button onclick={() => (pending = undefined)}>Discard</button>
         <button
           class="primary"
           onclick={() => edit((d) => apply(d.model, pending!, ['changes.propose']))}
           >Apply changes</button
         >
-        <button onclick={() => (pending = undefined)}>Discard</button>
       </div>
+    </header>
+    <div class="data-table" data-scroll>
+      <table aria-label="Proposed concentration changes">
+        <thead><tr><th scope="col">Species</th><th scope="col" class="numeric">Current (µM)</th><th scope="col" class="numeric">Proposed (µM)</th></tr></thead>
+        <tbody>
+          {#each pending.ops as op}
+            <tr><th scope="row">{op.speciesId}</th>
+              <td class="numeric">{model.species.find((s) => s.id === op.speciesId)?.initial}</td>
+              <td class="numeric">{op.value}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
     </section>{/if}
 {/snippet}
 
@@ -2000,9 +1996,6 @@
           <option value="lab">Lab server</option>
         </select>
       </label>
-      {#if runLocation === 'lab' && !lab.automatic}
-        <label class="field">Lab token <input type="password" bind:value={token} autocomplete="off" disabled={busy} /></label>
-      {/if}
     {/if}
     <label
       class="field"

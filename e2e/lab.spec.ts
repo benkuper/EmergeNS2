@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-test.skip(!process.env.LAB_TEST_TOKEN, 'Live lab only')
+test.skip(!process.env.LAB_TEST_URL, 'Live lab only')
 
 test('private lab reconnect and deletion', async ({ page }) => {
   await page.route('**/deployment.json', (r) => r.fulfill({ json: { apiBase: '/api/v1' } }))
@@ -16,12 +16,10 @@ test('private lab reconnect and deletion', async ({ page }) => {
   await page.getByLabel('Run location').selectOption({ label: 'Lab server' })
   await page.getByLabel('Include a second initial condition').check()
   expect(posts).toBe(0)
-  await page.getByLabel('Lab token').fill(process.env.LAB_TEST_TOKEN!)
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText('Reconnect')).toBeVisible()
   await page.reload()
   await page.getByLabel('Run location').selectOption({ label: 'Lab server' })
-  await page.getByLabel('Lab token').fill(process.env.LAB_TEST_TOKEN!)
   await page.getByText('Reconnect').click()
   await expect(page.locator('.uplot')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Runs · 2', exact: true })).toBeVisible()
@@ -30,10 +28,10 @@ test('private lab reconnect and deletion', async ({ page }) => {
   await expect(page.getByText('Reconnect')).toHaveCount(0)
 })
 
-test('review native solver input and reconnect to checked evidence', async ({ page }) => {
+test('one click runs a native solver and reconnects to verified evidence', async ({ page }) => {
   await page.route('**/deployment.json', (r) => r.fulfill({ json: { apiBase: '/api/v1' } }))
   let posts = 0
-  let tamper = true
+  let tamper = false
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request()
     const pathname = new URL(req.url()).pathname
@@ -53,22 +51,20 @@ test('review native solver input and reconnect to checked evidence', async ({ pa
   })
   await page.goto('./workbench/')
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
-  await page.getByText('Private lab tools').click()
-  await page.getByRole('button', { name: 'Review msolve job' }).click()
-  await expect(page.getByLabel('Research job inputs')).toContainText('polynomial')
   expect(posts).toBe(0)
-  await page.getByLabel('Research access token').fill(process.env.LAB_TEST_TOKEN!)
-  await page.getByRole('button', { name: 'Submit reviewed research' }).click()
+  await page.getByRole('button', { name: 'Analyze', exact: true }).click()
   const research = page.getByRole('region', { name: 'Lab research' })
-  await expect(research.getByRole('alert')).toHaveText('Research evidence checksum mismatch', {
-    timeout: 15_000,
+  await expect(research.getByRole('heading', { name: 'Verified research evidence' })).toBeVisible({
+    timeout: 20_000,
   })
+  tamper = true
   await page.reload()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
-  await expect(page.getByText('Lab research job saved')).toBeVisible()
-  await page.getByLabel('Research access token').fill(process.env.LAB_TEST_TOKEN!)
+  await expect(research.getByRole('status', { name: 'Research job status' })).toHaveText('Saved')
   await page.getByRole('button', { name: 'Reconnect research job' }).click()
-  await expect(page.getByText('Verified research evidence · witnessFound')).toBeVisible()
+  await expect(research.getByRole('alert')).toHaveText('Research evidence checksum mismatch')
+  await page.getByRole('button', { name: 'Reconnect research job' }).click()
+  await expect(research.getByRole('heading', { name: 'Verified research evidence' })).toBeVisible()
   const file = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download research evidence' }).click()
   expect((await file).suggestedFilename()).toBe('research-evidence.json')

@@ -159,7 +159,10 @@ async fn send(data: &[u8], solver: Option<&SolverProcess>) -> Result<Value, &'st
     tokio::time::timeout(Duration::from_secs(18), async {
         let output = if let Some(solver) = solver {
             let mut command = Command::new(&solver.python);
-            command.args(["-I", "-B"]).arg(&solver.script).env("LAB_SOLVER_BIN", &solver.bin);
+            command
+                .args(["-I", "-B"])
+                .arg(&solver.script)
+                .env("LAB_SOLVER_BIN", &solver.bin);
             if let Some(libraries) = &solver.libraries {
                 command.env("LAB_SOLVER_LIB", libraries);
             }
@@ -221,7 +224,6 @@ async fn send_to_process(mut command: Command, data: &[u8]) -> Result<Vec<u8>, &
     command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     let mut child = command
         .env_remove("DATABASE_URL")
-        .env_remove("LAB_USERS")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

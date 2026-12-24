@@ -2,7 +2,44 @@ import { test, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { initSync, analyze } from '../apps/web/src/lib/wasm/web_bindings'
+import {
+  runEscapeEnsemble,
+  type EscapeProgress,
+  type EscapeRequest,
+} from '../apps/web/src/lib/escape-ensemble'
 initSync({ module: readFileSync('apps/web/src/lib/wasm/web_bindings_bg.wasm') })
+test('escape batches preserve trial indices and report cumulative histogram counts', () => {
+  const spec = JSON.parse(readFileSync('fixtures/decay.json', 'utf8'))
+  const request: EscapeRequest = {
+    kind: 'escape',
+    level: 1,
+    direction: 'atLeast',
+    bins: 4,
+    trials: 130,
+    startIndex: 2,
+  }
+  const progress: EscapeProgress[] = []
+  const combined = runEscapeEnsemble(spec, request, analyze, (update) => progress.push(update))
+  const direct = (trials: number, startIndex: number) =>
+    JSON.parse(analyze(JSON.stringify(spec), JSON.stringify({ ...request, trials, startIndex })))
+      .evidence
+  const first = direct(128, 2)
+  const last = direct(2, 130)
+  expect(combined.evidence.trials).toEqual([...first.trials, ...last.trials])
+  expect(combined.evidence.histogram).toEqual(
+    first.histogram.map((n: number, i: number) => n + last.histogram[i]),
+  )
+  expect(progress[0].completed).toBeLessThan(130)
+  for (const update of progress)
+    expect(update.histogram.reduce((a, b) => a + b, update.censored)).toBe(update.completed)
+  expect(progress.at(-1)).toEqual({
+    completed: 130,
+    total: 130,
+    histogram: combined.evidence.histogram,
+    censored: combined.evidence.censored,
+    horizon: spec.duration,
+  })
+})
 test.each([
   ['decay', { kind: 'steady' }],
   ['conserved-ring', { kind: 'steady' }],

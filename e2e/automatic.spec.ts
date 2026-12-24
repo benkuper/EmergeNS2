@@ -3,9 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { RunSpec } from '../packages/contracts/types'
 
 async function connectLab(page: Page) {
-  await page.route('**/deployment.json', (route) =>
-    route.fulfill({ json: { apiBase: '/api/v1', automatic: true } }),
-  )
+  await page.route('**/deployment.json', (route) => route.fulfill({ json: { apiBase: '/api/v1' } }))
   await page.route('**/api/v1/capabilities', (route) =>
     route.fulfill({
       json: {
@@ -47,7 +45,10 @@ test('one click runs a native search and still shows the numerical analysis', as
   await page.goto('./workbench/')
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await page.getByRole('button', { name: 'Analyze', exact: true }).click()
-  await expect(page.getByText('Verified research evidence · witnessFound')).toBeVisible()
+  const evidence = page.getByRole('region', { name: 'Lab research' })
+  await expect(evidence.getByRole('heading', { name: 'Verified research evidence' })).toBeVisible()
+  await evidence.getByText('Polynomial roots').click()
+  await expect(evidence.getByRole('table', { name: 'Verified polynomial roots' })).toContainText('1.25')
   await expect(page.getByText('Use as starting levels')).toBeVisible()
   await expect(page.getByLabel('Research access token')).toHaveCount(0)
   expect(submissions).toBe(1)

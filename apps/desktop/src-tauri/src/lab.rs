@@ -1,5 +1,4 @@
 use std::{
-    collections::HashMap,
     fs::{self, File},
     io,
     net::{Ipv4Addr, TcpListener},
@@ -81,16 +80,7 @@ impl LocalLab {
             }
         });
 
-        let token = Uuid::new_v4().simple().to_string();
-        let auth = HeaderValue::from_str(&format!("Bearer {token}"))?;
-        let routes = api::http::router(
-            pool.clone(),
-            HashMap::from([(token, "local-dev".into())]),
-            true,
-        )
-        .layer(middleware::from_fn(move |request, next| {
-            authorize(request, next, auth.clone())
-        }));
+        let routes = api::http::router(pool.clone(), true).layer(middleware::from_fn(same_origin));
         Ok((
             Self {
                 database,
@@ -118,7 +108,7 @@ async fn process_job(pool: &PgPool, solver: &SolverProcess) -> Result<(), sqlx::
     Ok(())
 }
 
-async fn authorize(mut request: Request, next: Next, auth: HeaderValue) -> Response {
+async fn same_origin(request: Request, next: Next) -> Response {
     let host = request
         .headers()
         .get(header::HOST)
@@ -136,7 +126,6 @@ async fn authorize(mut request: Request, next: Next, auth: HeaderValue) -> Respo
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    request.headers_mut().insert(header::AUTHORIZATION, auth);
     let mut response = next.run(request).await;
     response
         .headers_mut()

@@ -13,9 +13,11 @@ test('footer shows browser capabilities and unavailable lab features in the stat
   await expect(chip('Local analysis')).toContainText('15 s limit')
   await expect(chip('Spatial grid')).toContainText('2 × 2 Euler')
   await expect(chip('Extension packages')).toContainText('Disabled in safe mode')
-  for (const name of ['Lab runs', 'Lab studies', 'Z3 jobs', 'msolve jobs']) {
+  for (const name of ['Lab runs', 'Lab studies', 'msolve jobs']) {
     await expect(chip(name)).toContainText('Unavailable')
   }
+  if (process.env.E2E_PAGES_Z3 === '1') await expect(chip('Local Z3')).toContainText('Core discovery')
+  else await expect(chip('Z3 jobs')).toContainText('Unavailable')
   await expect(chips).toHaveCSS('justify-content', 'center')
   expect(await chips.evaluate((list) => list.scrollWidth)).toBeLessThanOrEqual(360)
 })

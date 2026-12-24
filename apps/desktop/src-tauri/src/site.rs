@@ -99,7 +99,7 @@ async fn serve(State(site): State<Arc<Site>>, request: Request) -> Response {
                 (header::CONTENT_TYPE, "application/json"),
                 (header::CACHE_CONTROL, "no-store"),
             ],
-            r#"{"apiBase":"/api/v1","automatic":true}"#,
+            r#"{"apiBase":"/api/v1"}"#,
         )
             .into_response();
     }

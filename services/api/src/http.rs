@@ -12,18 +12,11 @@ use std::convert::Infallible;
 #[derive(Clone)]
 struct Lab {
     db: PgPool,
-    users: HashMap<String, String>,
     native_solvers: bool,
 }
 type Response<T> = Result<T, StatusCode>;
-fn auth<'a>(lab: &'a Lab, h: &HeaderMap) -> Response<&'a str> {
-    h.get("Authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .and_then(|k| lab.users.get(k))
-        .map(String::as_str)
-        .ok_or(StatusCode::UNAUTHORIZED)
-}
+// Reuse the local Lab's namespace so pending submissions can still be retried after upgrade.
+const WORKSPACE: &str = "local-dev";
 fn unavailable(_: sqlx::Error) -> StatusCode {
     StatusCode::SERVICE_UNAVAILABLE
 }
@@ -48,7 +41,6 @@ async fn submit(
     h: HeaderMap,
     Json(input): Json<Submission>,
 ) -> Response<(StatusCode, Json<Value>)> {
-    let owner = auth(&lab, &h)?;
     let key = h
         .get("Idempotency-Key")
         .and_then(|v| v.to_str().ok())
@@ -89,21 +81,20 @@ async fn submit(
     }
     let mut tx = lab.db.begin().await.map_err(unavailable)?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(owner)
+        .bind(WORKSPACE)
         .execute(&mut *tx)
         .await
         .map_err(unavailable)?;
     // The sweeper can be offline. Never hand a retry an unreadable expired
-    // job, or charge expired jobs against the owner's quota.
-    sqlx::query("DELETE FROM jobs WHERE owner=$1 AND expires<=now()")
-        .bind(owner)
+    // job, or charge expired jobs against the Lab quota.
+    sqlx::query("DELETE FROM jobs WHERE expires<=now()")
         .execute(&mut *tx)
         .await
         .map_err(unavailable)?;
     let value = json!(input);
     let id: String = if let Some(row) =
         sqlx::query("SELECT id,spec=$3 AS same FROM jobs WHERE owner=$1 AND request_key=$2")
-            .bind(owner)
+            .bind(WORKSPACE)
             .bind(key)
             .bind(&value)
             .fetch_optional(&mut *tx)
@@ -115,12 +106,12 @@ async fn submit(
         }
         row.get("id")
     } else {
-        let full:bool=sqlx::query_scalar("SELECT count(*)>=32 OR count(*) FILTER(WHERE state IN('queued','running'))>=2 FROM jobs WHERE owner=$1").bind(owner).fetch_one(&mut *tx).await.map_err(unavailable)?;
+        let full:bool=sqlx::query_scalar("SELECT count(*)>=32 OR count(*) FILTER(WHERE state IN('queued','running'))>=2 FROM jobs").fetch_one(&mut *tx).await.map_err(unavailable)?;
         if full {
             return Err(StatusCode::TOO_MANY_REQUESTS);
         }
         sqlx::query_scalar("INSERT INTO jobs(owner,request_key,spec) VALUES($1,$2,$3) RETURNING id")
-            .bind(owner)
+            .bind(WORKSPACE)
             .bind(key)
             .bind(value)
             .fetch_one(&mut *tx)
@@ -130,30 +121,29 @@ async fn submit(
     tx.commit().await.map_err(unavailable)?;
     Ok((StatusCode::ACCEPTED, Json(json!({"id":id}))))
 }
-async fn status(
-    State(lab): State<Lab>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Response<Json<Value>> {
-    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'partial',CASE WHEN state='running' THEN partial END,'reason',reason,'created',created,'expires',expires,'method',coalesce(spec->>'method',spec#>>'{request,kind}',spec#>>'{solver,kind}','batch'),'chunk',CASE WHEN spec ? 'request' OR spec ? 'solver' THEN 'evidence' ELSE 'samples' END,'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE owner=$1 AND id=$2 AND expires>now()")
- .bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
+async fn status(State(lab): State<Lab>, Path(id): Path<String>) -> Response<Json<Value>> {
+    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'partial',CASE WHEN state='running' THEN partial END,'reason',reason,'created',created,'expires',expires,'method',coalesce(spec->>'method',spec#>>'{request,kind}',spec#>>'{solver,kind}','batch'),'chunk',CASE WHEN spec ? 'request' OR spec ? 'solver' THEN 'evidence' ELSE 'samples' END,'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE id=$1 AND expires>now()")
+ .bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
-async fn result(
-    State(lab): State<Lab>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Response<Json<Value>> {
-    sqlx::query_scalar("SELECT manifest FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed'").bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
+async fn result(State(lab): State<Lab>, Path(id): Path<String>) -> Response<Json<Value>> {
+    sqlx::query_scalar(
+        "SELECT manifest FROM jobs WHERE id=$1 AND expires>now() AND state='completed'",
+    )
+    .bind(id)
+    .fetch_optional(&lab.db)
+    .await
+    .map_err(unavailable)?
+    .map(Json)
+    .ok_or(StatusCode::NOT_FOUND)
 }
 async fn chunk(
     State(lab): State<Lab>,
-    h: HeaderMap,
     Path((id, part)): Path<(String, String)>,
 ) -> Response<([(&'static str, &'static str); 1], Vec<u8>)> {
     if part != "samples" && part != "evidence" {
         return Err(StatusCode::NOT_FOUND);
     }
-    let bytes: Vec<u8> = sqlx::query_scalar("SELECT artifact FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed' AND (spec ? 'request' OR spec ? 'solver')=$3").bind(auth(&lab,&h)?).bind(id).bind(part=="evidence").fetch_optional(&lab.db).await.map_err(unavailable)?.ok_or(StatusCode::NOT_FOUND)?;
+    let bytes: Vec<u8> = sqlx::query_scalar("SELECT artifact FROM jobs WHERE id=$1 AND expires>now() AND state='completed' AND (spec ? 'request' OR spec ? 'solver')=$2").bind(id).bind(part=="evidence").fetch_optional(&lab.db).await.map_err(unavailable)?.ok_or(StatusCode::NOT_FOUND)?;
     Ok((
         [(
             "Content-Type",
@@ -166,27 +156,17 @@ async fn chunk(
         bytes,
     ))
 }
-async fn cancel(
-    State(lab): State<Lab>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Response<StatusCode> {
-    let owner = auth(&lab, &h)?;
-    let n=sqlx::query("UPDATE jobs SET state='cancelled',lease=NULL WHERE owner=$1 AND id=$2 AND expires>now() AND state IN('queued','running','cancelled')").bind(owner).bind(id).execute(&lab.db).await.map_err(unavailable)?;
+async fn cancel(State(lab): State<Lab>, Path(id): Path<String>) -> Response<StatusCode> {
+    let n=sqlx::query("UPDATE jobs SET state='cancelled',lease=NULL WHERE id=$1 AND expires>now() AND state IN('queued','running','cancelled')").bind(id).execute(&lab.db).await.map_err(unavailable)?;
     if n.rows_affected() == 0 {
         return Err(StatusCode::NOT_FOUND);
     }
     Ok(StatusCode::NO_CONTENT)
 }
-async fn delete(
-    State(lab): State<Lab>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Response<StatusCode> {
+async fn delete(State(lab): State<Lab>, Path(id): Path<String>) -> Response<StatusCode> {
     let n = sqlx::query(
-        "DELETE FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state NOT IN('queued','running')",
+        "DELETE FROM jobs WHERE id=$1 AND expires>now() AND state NOT IN('queued','running')",
     )
-    .bind(auth(&lab, &h)?)
     .bind(id)
     .execute(&lab.db)
     .await
@@ -202,8 +182,7 @@ async fn events(
     Path(id): Path<String>,
     Query(q): Query<HashMap<String, i64>>,
 ) -> Response<Sse<impl futures_core::Stream<Item = Result<Event, Infallible>>>> {
-    let owner = auth(&lab, &h)?.to_owned();
-    let _ = status(State(lab.clone()), h.clone(), Path(id.clone())).await?;
+    let _ = status(State(lab.clone()), Path(id.clone())).await?;
     let mut after = match h.get("Last-Event-ID") {
         Some(value) => value
             .to_str()
@@ -221,10 +200,10 @@ async fn events(
             // A second query could race a commit and skip its final event.
             let Ok(rows) = sqlx::query(
                 "SELECT j.state AS current_state, e.seq, e.state, e.progress, e.attempt, e.partial
-                 FROM jobs j LEFT JOIN events e ON e.job=j.id AND e.seq>$3
-                 WHERE j.id=$1 AND j.owner=$2 AND j.expires>now()
+                 FROM jobs j LEFT JOIN events e ON e.job=j.id AND e.seq>$2
+                 WHERE j.id=$1 AND j.expires>now()
                  ORDER BY e.seq LIMIT 100"
-            ).bind(&id).bind(&owner).bind(after).fetch_all(&lab.db).await else { break };
+            ).bind(&id).bind(after).fetch_all(&lab.db).await else { break };
             if rows.is_empty() {
                 return;
             }
@@ -263,8 +242,8 @@ fn app(lab: Lab) -> Router {
         .route("/api/v1/jobs/{id}/events", get(events))
         .with_state(lab)
 }
-pub fn router(db: PgPool, users: HashMap<String, String>, native_solvers: bool) -> Router {
-    app(Lab { db, users, native_solvers })
+pub fn router(db: PgPool, native_solvers: bool) -> Router {
+    app(Lab { db, native_solvers })
 }
 #[cfg(test)]
 #[path = "tests.rs"]

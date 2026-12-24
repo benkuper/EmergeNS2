@@ -3,8 +3,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const { LAB_TEST_URL, LAB_TEST_TOKEN } = process.env
-assert(LAB_TEST_URL && LAB_TEST_TOKEN)
+const { LAB_TEST_URL } = process.env
+assert(LAB_TEST_URL)
 const base = LAB_TEST_URL + '/api/v1'
 const fixture = (file) => JSON.parse(readFileSync('fixtures/' + file, 'utf8'))
 const capabilities = await (await fetch(base + '/capabilities')).json()
@@ -18,7 +18,6 @@ async function job(request, expected) {
       signal: AbortSignal.timeout(20000),
       redirect: 'error',
       headers: {
-        Authorization: 'Bearer ' + LAB_TEST_TOKEN,
         'Content-Type': 'application/json',
         'Idempotency-Key': key,
       },
