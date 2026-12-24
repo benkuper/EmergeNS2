@@ -5,6 +5,13 @@
   import decay from '../../../../fixtures/decay.json'
   import path from '../../../../fixtures/path.json'
   import core from '../../../../fixtures/autocatalysis.json'
+  const desktopDownloads = import.meta.env.VITE_DESKTOP_DOWNLOADS
+    ? [
+        ['Windows x64', 'EmergeNS2-Windows-x64-Setup.exe'],
+        ['macOS Universal', 'EmergeNS2-macOS-Universal.dmg'],
+        ['Linux x64', 'EmergeNS2-Linux-x64.AppImage'],
+      ]
+    : []
   const examples = [
     {
       title: 'Exponential decay',
@@ -34,6 +41,13 @@
         offline.
       </p>
       <a data-sveltekit-reload href="{base}/workbench/">Open workbench <ArrowRight size={19} /></a>
+      {#if desktopDownloads.length}
+        <div class="downloads" aria-label="Desktop downloads" role="group">
+          {#each desktopDownloads as [platform, file]}
+            <a href="{base}/downloads/{file}" download><Download size={16} />{platform}</a>
+          {/each}
+        </div>
+      {/if}
     </div>
     <svg
       viewBox="0 0 450 330"
@@ -206,6 +220,25 @@
   }
   a:hover {
     background: #91f5de;
+  }
+  .downloads {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .downloads a {
+    background: transparent;
+    border: 1px solid #435260;
+    color: #c1d6dd;
+    font-size: 14px;
+    gap: 6px;
+    margin: 0;
+    padding: 6px 10px;
+  }
+  .downloads a:hover {
+    border-color: #68e0c9;
+    color: #91f5de;
   }
   section {
     margin: 50px auto;

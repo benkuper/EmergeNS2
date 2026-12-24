@@ -1,9 +1,18 @@
 import type { RunSpec, Model } from '../contracts/types'
 import { validate } from './index'
+
+export function supportsSpatialGrid({ method, model }: RunSpec) {
+  return (
+    method === 'euler' &&
+    !model.exchanges?.length &&
+    !model.pulses.length &&
+    !model.species.some((species) => species.fixed)
+  )
+}
+
 export function grid(s: RunSpec, volumes: number[], levels: number[], k: number, width: number) {
   const m = s.model
-  if (s.method !== 'euler' || m.exchanges?.length || m.pulses.length || m.species.some((a) => a.fixed))
-    throw Error('Use an Euler model without pulses or fixed species')
+  if (!supportsSpatialGrid(s)) throw Error('Use an Euler model without pulses or fixed species')
   if (
     volumes.some((v) => !Number.isFinite(v) || v <= 0) ||
     volumes.length !== levels.length ||

@@ -11,6 +11,14 @@ Open http://127.0.0.1:8080/workbench/ on the lab host. Terminate HTTPS at the la
 
 Without containers set DATABASE_URL to a dedicated PostgreSQL database and start `cargo run -p api` and `cargo run -p runner` separately. The API binds to 127.0.0.1:7300. Proxy /api/ on the same origin and serve deployment.json with apiBase set to /api/v1. The default static build never probes the API.
 
+## Local development
+
+Run `pnpm dev --server` from the repository root. The first launch downloads PostgreSQL for your platform and initializes a database in `.tools/dev-lab/`. It starts the database on `127.0.0.1:55432`, the Rust API on `127.0.0.1:7300`, the job runner, and Vite. Press Ctrl+C to stop the services. The database is reused on the next launch.
+
+Open the Vite URL and go to the workbench. Select **Lab server** under **Run location** and enter the local Lab token printed in the terminal. Each launch generates a fresh token for the same local identity, so you can reconnect to retained jobs after a restart. **This device** runs a simulation in the browser.
+
+For a custom development setup, you can supply `DATABASE_URL` to use an existing database or `LAB_USERS` to provide your own token map. The Lab API uses that map to authenticate requests and identify the owner of each job.
+
 ## Job protocol
 
 All operations except capabilities require Authorization with a Bearer token. POST a RunSpec or an array of up to four RunSpecs to /api/v1/jobs with an Idempotency-Key. GET /api/v1/jobs/{id} to poll, or append /events for SSE with Last-Event-ID. Use `?after=N` for clients without header support. The header takes precedence and both cursors are exclusive. A stream closes immediately once the client has read the terminal event. GET /result for the manifest with samples, /chunks/samples for its little-endian f64 time column followed by each series. The status includes the SHA-256 checksum. POST /cancel or DELETE a terminal job by ID. For a batch the result is an ordered array of manifests and the chunk concatenates their samples in that order. Resource limits apply to the sum. All members must finish before publication. Every read enforces ownership and retention.

@@ -114,7 +114,7 @@ test('species rows edit starts and colors and show recorded concentrations and f
 test('a long species list scrolls inside its docked panel', async ({ page }) => {
   await page.goto('./workbench/')
   await expect(page.getByText('Saved locally')).toBeVisible()
-  await page.getByRole('button', { name: 'Generate a seeded network' }).click()
+  await page.getByRole('tab', { name: 'Generator', exact: true }).click()
   await page.getByLabel('Species count').fill('12')
   await page.getByRole('button', { name: 'Generate', exact: true }).click()
 
@@ -295,7 +295,7 @@ test('Shift-click selects contiguous rows and deletes the range in one edit', as
 
   await row('A').click()
   await page.getByRole('tab', { name: 'Model', exact: true }).click()
-  await page.getByRole('button', { name: /Scheduled feeds/ }).click()
+  await page.getByRole('tab', { name: 'Scheduled feeds', exact: true }).click()
   const addFeed = page.getByRole('button', { name: 'Add pulse', exact: true })
   const feeds = page.locator('[data-delete-kind="feed"] > .row')
   for (let i = 0; i < 3; i++) await addFeed.click()
@@ -362,7 +362,7 @@ test('species IDs and item names survive draft and archive restore', async ({ pa
 
   await species.getByText('Feedstock', { exact: true }).click()
   await page.getByRole('tab', { name: 'Model', exact: true }).click()
-  await model.getByRole('button', { name: /Scheduled feeds/ }).click()
+  await model.getByRole('tab', { name: 'Scheduled feeds', exact: true }).click()
   const add = model.getByRole('button', { name: 'Add pulse' })
   await add.click()
   await add.click()
@@ -380,7 +380,7 @@ test('species IDs and item names survive draft and archive restore', async ({ pa
   await expect(species.getByText('Starting material')).toBeVisible()
   await expect(reactions.getByText('Synthesis')).toBeVisible()
   await expect(runs.getByText('Baseline')).toBeVisible()
-  await model.getByRole('button', { name: /Scheduled feeds/ }).click()
+  await model.getByRole('tab', { name: 'Scheduled feeds', exact: true }).click()
   await expect(feeds.locator('.row b')).toHaveText(['First dose', 'Second dose'])
 
   const download = page.waitForEvent('download')

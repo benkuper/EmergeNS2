@@ -91,8 +91,32 @@ function devWasm(): Plugin {
   }
 }
 
+function devLab(): Plugin {
+  const origin = process.env.EMERGENS_DEV_LAB_ORIGIN
+  return {
+    name: 'emergens-dev-lab',
+    apply: 'serve',
+    config() {
+      if (origin) return { server: { proxy: { '/api/': origin } } }
+    },
+    configureServer: {
+      order: 'pre',
+      handler(server) {
+        if (!origin) return
+        const deployment = `${server.config.base}deployment.json`
+        server.middlewares.use((req, res, next) => {
+          if (req.url?.split('?')[0] !== deployment) return next()
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('Cache-Control', 'no-store')
+          res.end(JSON.stringify({ apiBase: '/api/v1' }))
+        })
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [sveltekit(), devWasm()],
+  plugins: [sveltekit(), devWasm(), devLab()],
   server: { fs: { allow: [rootPath('packages/extension-host')] } },
   worker: { format: 'es' },
   build: { target: 'es2022' },

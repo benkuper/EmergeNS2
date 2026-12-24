@@ -2,7 +2,7 @@
   import type { RunSpec } from '@core/contracts/types'
   import { onDestroy } from 'svelte'
   import { download } from './tools'
-  import type { LabCapabilities } from './provider'
+  import { localAnalysisLimitSeconds, type LabCapabilities } from './provider'
   import ResearchJobs from './ResearchJobs.svelte'
   import Eigenmodes from './Eigenmodes.svelte'
   let {
@@ -86,7 +86,7 @@
     timer = setTimeout(() => {
       error = 'Time budget reached. Inconclusive.'
       stop()
-    }, 15000)
+    }, localAnalysisLimitSeconds * 1000)
   }
   function solver(kind: string, cores?: any[], review = false) {
     const source = !review || cores ? (report?.spec ?? spec) : spec
@@ -119,7 +119,10 @@
 
 <section>
   <h2>Analysis · preview</h2>
-  <p>Local computation, limited to 15 seconds. Scientific definitions await independent review.</p>
+  <p>
+    Local computation, limited to {localAnalysisLimitSeconds} seconds. Scientific definitions await independent
+    review.
+  </p>
   <label
     >Analysis method<select bind:value={request.kind}>
       <option value="steady">Numerical steady states</option>

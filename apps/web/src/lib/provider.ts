@@ -1,6 +1,11 @@
 import type { RunSpec, ResultManifest } from '@core/contracts/types'
 import { estimate, validate } from '@core/workbench'
 export type ConcentrationSample = { time: number; values: number[] }
+export const localRunLimits = { bytes: 32_000_000, samples: 9999 }
+export const localAnalysisLimitSeconds = 15
+export function exceedsLocalRunLimit({ bytes, samples }: ReturnType<typeof estimate>) {
+  return bytes > localRunLimits.bytes || samples > localRunLimits.samples
+}
 export function start(
   spec: RunSpec,
   progress: (value: number, sample?: ConcentrationSample) => void,
@@ -8,9 +13,7 @@ export function start(
   checkpoint?: string,
 ) {
   validate(spec)
-  const cost = estimate(spec)
-  if (cost.bytes > 32_000_000 || cost.samples > 9999)
-    throw Error('Increase steps per sample to reduce output')
+  if (exceedsLocalRunLimit(estimate(spec))) throw Error('Increase steps per sample to reduce output')
   const worker = new Worker(new URL('./run.worker.ts', import.meta.url), { type: 'module' })
   let stop: () => void
   const result = new Promise<ResultManifest>((resolve, reject) => {
@@ -54,6 +57,7 @@ export async function discover(base: string): Promise<LabCapabilities | null> {
     redirect: 'error',
     signal: AbortSignal.timeout(3000),
   })
+  if (!r.ok) throw Error('Lab capabilities unavailable')
   const c = await r.json()
   if (c.protocolMajor !== 1 || !c.durable || !Array.isArray(c.methods) || !c.methods.includes('euler'))
     throw Error('Incompatible lab API')

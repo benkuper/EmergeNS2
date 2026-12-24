@@ -96,6 +96,7 @@
       event.ctrlKey ||
       event.metaKey ||
       !graph ||
+      !el.clientHeight ||
       event.defaultPrevented ||
       event.isComposing ||
       event.repeat

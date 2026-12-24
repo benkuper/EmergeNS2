@@ -38,6 +38,7 @@
 
 <section>
   <h2>{r.spec.method} · seed {r.spec.seed}</h2>
+  <p>{r.provider} · revision {r.spec.model.revision}</p>
   <p>{r.t.length} observations · {r.events?.length ?? 0} recorded jumps · {r.termination}</p>
   {#if r.digest}<details>
       <summary>Run provenance</summary>

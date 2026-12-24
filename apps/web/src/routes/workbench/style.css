@@ -42,7 +42,7 @@
   box-sizing: border-box;
 }
 .app-header,
-.status-bar,
+.status-bar-details,
 .workbench .title,
 .workbench .actions,
 .workbench .header-actions,
@@ -242,16 +242,18 @@
 }
 .status-bar {
   flex: none;
-  min-height: 27px;
-  padding: 0 13px;
+  padding: 5px 13px 0;
   border-top: 1px solid var(--line);
   background: var(--surface);
   color: var(--muted);
-  gap: 16px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.status-bar > span:not(.footer-help) {
+.status-bar-details {
+  min-height: 27px;
+  gap: 16px;
+}
+.status-bar-details > span:not(.footer-help) {
   flex: none;
 }
 .footer-help {
@@ -333,6 +335,145 @@
   padding: 22px clamp(14px, 2.2vw, 32px);
   min-width: 0;
 }
+.workbench .panel-views {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+}
+.panel-content:has(> .panel-views) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.workbench .panel-view-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.workbench .panel-view-tabs {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.workbench .panel-view-tabs button {
+  flex: none;
+  max-width: 15rem;
+  min-height: 34px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+}
+.workbench .panel-view-tabs button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workbench .panel-view-tabs button[aria-selected='true'] {
+  color: var(--text);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.workbench .panel-view-bar > button {
+  flex: none;
+}
+.workbench .panel-subview {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+.workbench .panel-subview:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.workbench .panel-subview section {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.workbench .panel-subview > label,
+.workbench .view-fields > label {
+  display: block;
+  margin-block: 8px;
+}
+.workbench .view-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0 12px;
+  margin-bottom: 8px;
+}
+.workbench .panel-subview:not([hidden]):is(.sample-view, .script-view) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.workbench .sample-toolbar,
+.workbench .sample-columns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workbench .sample-toolbar {
+  flex-wrap: wrap;
+}
+.workbench .sample-columns {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.workbench .sample-columns > * {
+  flex: none;
+}
+.workbench .sample-columns label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.workbench .sample-table {
+  flex: 1;
+  min-height: 3rem;
+  overflow: auto;
+}
+.workbench .sample-table th {
+  position: sticky;
+  top: 0;
+  white-space: nowrap;
+}
+.workbench .panel-subview .actions {
+  align-items: baseline;
+}
+.workbench .script-view textarea {
+  flex: 1 0 10rem;
+  margin: 0;
+}
+.workbench .script-view > p {
+  margin: 0;
+}
+.workbench .extensions-list {
+  padding: 0;
+  list-style: none;
+}
+.workbench .extensions-list > li,
+.workbench .extension-tool {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.workbench .extensions-list > li,
+.workbench .extension-tool h3 {
+  overflow-wrap: anywhere;
+}
 .workbench .title {
   flex-wrap: wrap;
   justify-content: space-between;
@@ -389,19 +530,14 @@
   gap: 5px;
   margin: 0;
 }
-.workbench .editor-tools {
-  padding: 6px 10px;
-}
-.workbench .graph-region {
+.workbench .network-view {
+  padding: 0;
   overflow: hidden;
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
   background: radial-gradient(circle, var(--line) 1px, transparent 1px) var(--surface);
   background-size: 19px 19px;
-  margin-bottom: 12px;
 }
 .workbench .network-canvas {
-  height: clamp(270px, 49dvh, 560px);
+  height: 100%;
 }
 .workbench :is(.manager, .inspector) {
   padding: 8px;
@@ -863,7 +999,7 @@
   .workbench .header-actions .icon-button {
     width: 25px;
   }
-  .status-bar {
+  .status-bar-details {
     gap: 7px;
   }
   .status-bar .network-count {

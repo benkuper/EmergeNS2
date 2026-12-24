@@ -7,11 +7,13 @@
     series,
     label,
     height = 320,
+    fill = false,
   }: {
     data: uPlot.AlignedData
     series: uPlot.Series[]
     label: string
     height?: number
+    fill?: boolean
   } = $props()
   let el: HTMLDivElement
 
@@ -66,10 +68,20 @@
       data,
       el,
     )
-    const observer = new ResizeObserver(() => {
-      if (el.clientWidth > 0) plot.setSize({ width: el.clientWidth, height })
-    })
+    const legend = plot.root.querySelector<HTMLElement>('.u-legend')
+    function resize() {
+      const width = el.clientWidth
+      if (!width) return
+      const legendHeight = legend
+        ? legend.offsetHeight + parseFloat(getComputedStyle(legend).marginTop)
+        : 0
+      const plotHeight = fill ? Math.max(140, el.clientHeight - legendHeight) : height
+      if (width !== plot.width || plotHeight !== plot.height) plot.setSize({ width, height: plotHeight })
+    }
+    const observer = new ResizeObserver(resize)
     observer.observe(el)
+    if (fill && legend) observer.observe(legend)
+    resize()
     return () => {
       observer.disconnect()
       plot.destroy()
@@ -78,7 +90,7 @@
 </script>
 
 <div
-  class="trace-plot"
+  class={['trace-plot', { fill }]}
   bind:this={el}
   data-help={label + ' over time. Drag across the plot to zoom.'}
 ></div>
@@ -86,6 +98,10 @@
 <style>
   .trace-plot {
     min-width: 0;
+  }
+
+  .trace-plot.fill {
+    height: 100%;
   }
 
   .trace-plot :global(.u-wrap) {

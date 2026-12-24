@@ -14,4 +14,4 @@
   )
 </script>
 
-<TracePlot data={[result.t, ...result.values]} {series} label="Concentration (µM)" />
+<TracePlot data={[result.t, ...result.values]} {series} label="Concentration (µM)" fill />

@@ -27,7 +27,7 @@ test('RACs shows activity calculated from a recorded run', async ({ page }) => {
   await page.reload()
   await racs.click()
   await expect(page.getByText('Run a simulation to see which cores become active.')).toBeVisible()
-  await page.locator('input[accept=".json,.emergens"]').setInputFiles('fixtures/autocatalysis.json')
+  await page.locator('input[accept*=".emergens"]').setInputFiles('fixtures/autocatalysis.json')
   await expect(page.getByLabel('Starting concentration for A')).toHaveValue('2')
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Results', exact: true })).toHaveAttribute(
@@ -36,14 +36,28 @@ test('RACs shows activity calculated from a recorded run', async ({ page }) => {
   )
   await racs.click()
   const pane = page.locator('[data-panel="racs"]')
-  await expect(pane.locator('.uplot')).toBeVisible()
-  await expect(pane.getByRole('row', { name: /Core 1 A r1 0/ })).toBeVisible()
+  await expect(pane.getByRole('combobox', { name: 'Recorded run' })).toHaveValue('0')
+  const plot = pane.locator('.uplot')
+  await expect(plot).toBeVisible()
+  await expect
+    .poll(() =>
+      plot.evaluate((element) => element.clientHeight / element.closest('[data-panel]')!.clientHeight),
+    )
+    .toBeGreaterThan(0.75)
+  const details = pane.getByRole('button', { name: 'Core details' })
+  const core = pane.getByRole('row', { name: /Core 1 A r1 0/ })
+  await expect(core).toBeHidden()
+  const plotHeight = () => plot.evaluate((element) => element.clientHeight)
+  const expandedHeight = await plotHeight()
+  await details.click()
+  await expect(core).toBeVisible()
+  await expect.poll(plotHeight).toBeLessThan(expandedHeight)
 })
 
 test('edit and inspect a closed two-species path', async ({ page }) => {
   await page.goto('./workbench/')
   await expect(page.getByText('Saved locally')).toBeVisible()
-  await page.locator('input[accept=".json,.emergens"]').setInputFiles('fixtures/conserved-path.json')
+  await page.locator('input[accept*=".emergens"]').setInputFiles('fixtures/conserved-path.json')
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await page.getByLabel('Analysis method').selectOption('path')
   await page.getByLabel('Endpoint concentration for A').fill('0.25')

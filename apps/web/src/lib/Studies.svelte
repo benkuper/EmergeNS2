@@ -1,11 +1,22 @@
 <script lang="ts">
   import type { RunSpec } from '@core/contracts/types'
   import { grid } from '@core/workbench/grid'
+  import type { LabCapabilities } from './provider'
+  import PanelViews from './PanelViews.svelte'
+  import Research from './Research.svelte'
   let {
     spec,
+    lab,
+    restart,
     submit,
     fail,
-  }: { spec: RunSpec; submit: (inputs: RunSpec[]) => void; fail: (e: unknown) => void } = $props()
+  }: {
+    spec: RunSpec
+    lab: LabCapabilities | null
+    restart: (values: number[]) => void
+    submit: (inputs: RunSpec[]) => void
+    fail: (e: unknown) => void
+  } = $props()
   let levels = $state([10, 0, 0, 0]),
     volumes = $state([1, 1, 1, 1]),
     k = $state(0.2)
@@ -29,7 +40,20 @@
   }
 </script>
 
-<section>
+<PanelViews
+  label="Study views"
+  views={[
+    { id: 'analysis', label: 'Analysis', content: analysis },
+    { id: 'initial-conditions', label: 'Initial conditions', content: initialConditions },
+    { id: 'spatial-grid', label: 'Spatial grid', content: spatialGrid },
+  ]}
+/>
+
+{#snippet analysis()}
+  <Research {spec} {lab} {restart} />
+{/snippet}
+
+{#snippet initialConditions()}
   <h2>Initial conditions · {spec.model.species[0].name}</h2>
   <p>Run three starting concentrations. Each trial increments the seed by one.</p>
   <table>
@@ -42,8 +66,9 @@
     </tbody>
   </table>
   <button onclick={ensemble}>Run local series</button>
-</section>
-<section>
+{/snippet}
+
+{#snippet spatialGrid()}
   <h2>Closed grid · 2 × 2</h2>
   <p>
     Set volumes and starting {spec.model.species[0].name} in reading order. Other species use the model values.
@@ -61,4 +86,4 @@
     </tbody>
   </table>
   <button onclick={spatial}>Run local grid</button>
-</section>
+{/snippet}
