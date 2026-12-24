@@ -1,0 +1,41 @@
+ID,Milestone,Workstream,Planning days,Depends on,Task,Acceptance check
+EN-01,M0,Science,3,,Write the scientific behavior matrix,"Each desktop workflow has a method definition, exclusions and a reviewer."
+EN-02,M0,Web,2,,Build the static SvelteKit workbench shell,Root and subdirectory URLs work with no API and no isolation headers.
+EN-03,M0,Engine,3,EN-01,"Define model, run and result schemas",Rust and TypeScript read the same valid and invalid fixture set.
+EN-04,M0,SDK,3,EN-02,Prototype script isolation and limits,Hung and memory-heavy scripts terminate. Selected data only crosses the broker.
+EN-05,M0,Engine,2,EN-03,Compile a Rust decay model for native and Wasm,Both builds match the analytic solution within the agreed error budget.
+EN-06,M1,Web,4,EN-03,Implement immutable revisions and atomic commands,Undo restores the prior state. Invalid and stale proposals do not apply.
+EN-07,M1,Engine,4,EN-05,Build the browser worker and local provider,"Run, cancel and repeat a model without stale messages or a blocked UI."
+EN-08,M1,Web,4,"EN-06, EN-07","Connect a two-species editor, plot and file download","Edit a rate, run, export, reload and reproduce the trace."
+EN-09,M1,SDK,5,"EN-04, EN-06",Register script commands and schema-based observers,A pasted command previews a diff and a custom monitor survives reload.
+EN-10,M1,SDK,3,"EN-09, EN-08",Implement the TSV adapter and first-hit example,Five contributions use public APIs. Host tests also run against fixtures.
+EN-11,M1,Service,4,"EN-03, EN-05",Demonstrate the remote provider with one method,A private test server accepts the same RunSpec and returns an attributable result.
+EN-12,M2,Web,6,EN-08,"Complete forms, graph linking and error navigation",Graph and keyboard editing preserve IDs and multiplicity across undo.
+EN-13,M2,Engine,6,EN-07,"Implement mass action, flows, chemostats and energy modes","Test reversible equilibrium, a sink, a source and a repeated reactant."
+EN-14,M2,Engine,4,EN-13,Build seeded network generation and summaries,A fixed recipe reproduces the same canonical model digest.
+EN-15,M2,Web,5,"EN-08, EN-09","Persist revisions, lockfiles, chunks and portable archives","Recover a draft, import on a fresh browser and report a missing plugin safely."
+EN-16,M2,Web,4,"EN-15, EN-13",Complete sample selection and chunked exports,The CSV reproduces plotted data with units and selected series.
+EN-17,M2,SDK,6,"EN-10, EN-15","Ship the package loader, approvals, SDK and test CLI","Install an offline ZIP, reject an incompatible update and recover in safe mode."
+EN-18,M2,SDK,5,"EN-17, EN-13",Compile model items to events and expressions,An extension feed equals an equivalent built-in event recipe. Missing physics blocks execution.
+EN-19,M2,QA,4,"EN-12, EN-14, EN-16, EN-17, EN-18",Release the static preview,"All local preview flows pass without authentication, third-party calls or model uploads."
+EN-20,M3,Engine,6,EN-13,Add seeded noise and stochastic diagnostics,Boundary cases and ensemble summary intervals meet the specification.
+EN-21,M3,Engine,7,EN-13,Implement event simulation and checkpoint restoration,Resume retains pending events. Analytical means and zero-event cases pass.
+EN-22,M3,Web,5,"EN-20, EN-21, EN-16","Add comparisons, phase views and run recipes",An initial-condition table drives multiple reproducible trajectories.
+EN-23,M3,Engine,7,"EN-13, EN-15",Add patch diffusion and per-patch samples,Mass balance holds on a closed grid with unequal volumes.
+EN-24,M3,Web,4,"EN-23, EN-16",Add grid editing and spatial replay,Selected-patch readings match exported values at the same time.
+EN-25,M3,SDK,6,"EN-17, EN-16",Implement bounded Wasm analysis and declarative views,A Rust module computes a block statistic. Oversize memory and hung code are rejected.
+EN-26,M4,Service,5,EN-11,"Define provider negotiation, identity and access policy",An unsupported API falls back locally. Cross-user access checks fail closed.
+EN-27,M4,Service,6,EN-26,"Build durable job leases, quotas and cancellation",A crashed worker recovers and stale attempts cannot publish results.
+EN-28,M4,Service,5,"EN-27, EN-15",Stream job status and store private artifacts,Reconnect from the last event and enforce download authorization and expiry.
+EN-29,M4,Web,4,"EN-26, EN-08","Offer local, recommended and remote routing",Model data stays local until approved. Estimates show cost drivers and retention.
+EN-30,M4,Service,5,"EN-27, EN-25",Run approved Wasm modules and native providers,"Reject unknown digests and isolate solver files, network and execution limits."
+EN-31,M4,QA,4,"EN-28, EN-29, EN-30",Release the lab deployment profile,"Submit, disconnect, resume, download and delete a trial job on a clean installation."
+EN-32,M5,Science,7,"EN-13, EN-01",Implement bounded PAC discovery and minimality checks,Feasible and impossible toy supports agree with independently enumerated examples.
+EN-33,M5,Science,6,"EN-32, EN-16",Validate CAC witnesses and compute activity traces,"Show witness evidence, unknown status, bounds and links to the model."
+EN-34,M5,Service,6,"EN-30, EN-33","Integrate native Z3 for PAC, multi-PAC and CAC",Check returned witnesses and prove timeout cannot display as unsatisfiable.
+EN-35,M5,Science,8,"EN-13, EN-01",Find numerical steady states and assess stability,"Known roots, conserved modes and near-marginal examples pass."
+EN-36,M5,Service,7,"EN-35, EN-30",Integrate polynomial root solving,Check exact inputs and residuals. Explain unsupported systems.
+EN-37,M5,Science,6,"EN-21, EN-22, EN-35",Implement first-escape ensembles,Retain censored observations and verify reproducibility under reordered workers.
+EN-38,M5,Science,10,"EN-35, EN-22",Implement NEP path optimization and diagnostics,An independent reviewer reproduces the reference path and checks convergence.
+EN-39,M5,QA,6,"EN-19, EN-24, EN-31, EN-34, EN-36, EN-37, EN-38",Complete the parity and reliability review,"Every supported method has evidence, documented limits and cross-provider tests."
+EN-40,M5,QA,4,EN-39,"Publish v1, SDK guides and support matrix",A new contributor builds a format extension from the guide and tests both deployment profiles.

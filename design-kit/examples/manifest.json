@@ -1,0 +1,13 @@
+{
+  "id": "org.example.observers",
+  "version": "0.1.0",
+  "apiMajor": 1,
+  "entry": "handlers.mjs",
+  "contributions": [
+    {"kind":"importer", "id":"loadLevels", "title":"Import starting levels", "fileSuffix":".levels.tsv", "permissions":["file.selected.read","model.read","changes.propose"]},
+    {"kind":"exporter", "id":"saveLevels", "title":"Export starting levels", "fileSuffix":".levels.tsv", "permissions":["model.read","download.propose"]},
+    {"kind":"item", "id":"threshold", "title":"Threshold monitor", "schema":"threshold.schema.json", "effect":"observer", "permissions":[]},
+    {"kind":"analysis", "id":"firstHit", "itemType":"threshold", "title":"First recorded sample at or above threshold", "permissions":["results.selection.read"]},
+    {"kind":"command", "id":"scale", "title":"Double selected starting concentrations", "permissions":["model.read","changes.propose"]}
+  ]
+}

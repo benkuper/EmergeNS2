@@ -1,0 +1,13 @@
+node_modules/
+target/
+.svelte-kit/
+build/
+.tools/
+.env*
+!.env.example
+test-results/
+playwright-report/
+apps/web/src/lib/wasm/
+*.log
+*.tmp
+.DS_Store

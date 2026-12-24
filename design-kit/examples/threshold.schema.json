@@ -1,0 +1,10 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Threshold monitor",
+  "type":"object", "additionalProperties":false,
+  "required":["speciesId","level"],
+  "properties":{
+    "speciesId":{"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_-]{0,63}$","x-reference":"species"},
+    "level":{"type":"number","minimum":0,"description":"Concentration in the model's canonical units"}
+  }
+}
