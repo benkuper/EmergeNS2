@@ -20,11 +20,16 @@ export interface ResultManifest {
    * @maxItems 10000
    */
   values: number[][];
+  /**
+   * @minItems 0
+   * @maxItems 100000
+   */
+  events?: Jump[];
 }
 export interface RunSpec {
   version: 1;
   model: Model;
-  method: "euler";
+  method: "euler" | "noise" | "ssa";
   seed: string;
   duration: number;
   step: number;
@@ -49,6 +54,11 @@ export interface Model {
    * @maxItems 1024
    */
   pulses: Pulse[];
+  /**
+   * @minItems 0
+   * @maxItems 5000
+   */
+  exchanges?: Exchange[];
 }
 export interface Species {
   id: string;
@@ -77,6 +87,17 @@ export interface Pulse {
   speciesId: string;
   step: number;
   amount: number;
+}
+export interface Exchange {
+  a: number;
+  b: number;
+  va: number;
+  vb: number;
+  k: number;
+}
+export interface Jump {
+  time: number;
+  channel: number;
 }
 export type Contribution = {
   [k: string]: unknown;

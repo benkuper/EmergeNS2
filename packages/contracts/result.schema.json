@@ -148,6 +148,47 @@
               },
               "minItems": 0,
               "maxItems": 1024
+            },
+            "exchanges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "title": "Exchange",
+                "properties": {
+                  "a": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "b": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "va": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "vb": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "k": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "a",
+                  "b",
+                  "va",
+                  "vb",
+                  "k"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 5000
             }
           },
           "additionalProperties": false,
@@ -162,7 +203,9 @@
         },
         "method": {
           "enum": [
-            "euler"
+            "euler",
+            "noise",
+            "ssa"
           ]
         },
         "seed": {
@@ -225,6 +268,31 @@
       },
       "minItems": 0,
       "maxItems": 10000
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "Jump",
+        "properties": {
+          "time": {
+            "type": "number",
+            "minimum": 0
+          },
+          "channel": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "time",
+          "channel"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 100000
     }
   },
   "additionalProperties": false,

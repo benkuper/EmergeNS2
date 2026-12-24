@@ -2,6 +2,8 @@
 import {compileFeed} from '@core/extension-sdk/feed'
 import type {Pulse} from '@core/contracts/types'
 let proposedFeed=$state.raw<Pulse>(),feedRevision=$state(0)
+import Studies from '$lib/Studies.svelte'
+import Inspect from '$lib/Inspect.svelte'
 import Graph from '$lib/Graph.svelte'
 import {archive,restore,csv} from '@core/workbench/storage'
 import {inspect} from '@core/extension-sdk/loader.js'
@@ -19,6 +21,7 @@ import {discover,start,trial} from '$lib/provider'
 import Plot from '$lib/Plot.svelte'
 import './style.css'
 let openInput:HTMLInputElement
+let checkpoint=$state<string>()
 let journal=new Journal()
 let spec=$state.raw<RunSpec>(example)
 let model=$derived(spec.model)
@@ -78,6 +81,7 @@ function load(p:any){
  journal=next;spec=next.spec;selected=[spec.model.species[0].id];pending=undefined;runs=[];canUndo=false;metric='';tab='Model'
 }
 onMount(()=>{
+ get('checkpoint').then(v=>checkpoint=v).catch(fail)
  safe=location.search.includes('safe')
  offline=!!navigator.serviceWorker?.controller
  Promise.all([get('draft'),get('installed')]).then(([p,ext])=>{
@@ -107,12 +111,24 @@ function addReaction(){
  edit(s=>s.model.reactions.push({id:'r'+i,left:[model.species[0].id],right:model.species[1]?[model.species[1].id]:[],rate:.1,reverse:0}))
 }
 function side(value:string){return value.split('+').map(x=>x.trim()).filter(Boolean)}
-async function run(){
+async function localBatch(inputs:RunSpec[]){
+ if(busy)return
+ busy=true;message='';paused=false
+ try{
+ for(const input of inputs){
+ job=start(input,p=>progress=p)
+ const out=await job.result
+ runs=[out,...runs].slice(0,12)
+ }
+ columns=runs[0].spec.model.species.map(s=>s.id);index=0;tab='Results'
+ }catch(e){fail(e)}finally{busy=false;job=undefined}
+}
+async function run(resume?:string){
  message='';progress=0;paused=false;busy=true;metric=''
  try{
  let out:ResultManifest
  if(remote&&lab)out=await trial(lab.apiBase,spec,token)
- else{job=start(spec,p=>progress=p);out=await job.result}
+ else{job=start(resume?JSON.parse(resume).out.spec:spec,p=>progress=p,text=>{checkpoint=text;set('checkpoint',text).catch(fail)},resume);out=await job.result}
  columns=out.spec.model.species.map(s=>s.id);runs=[out,...runs].slice(0,12);index=0;tab='Results';progress=1
  }catch(e){fail(e)}finally{busy=false;job=undefined}
 }
@@ -147,14 +163,14 @@ function read(event:Event,handler:(contents:string)=>void){
 </header>
 <div class="bar">
  <button aria-label="Toggle navigator" onclick={()=>left=!left}><PanelLeft/></button>
- {#each ['Model','Results','Extensions'] as t}<button class={{active:tab===t}} onclick={()=>tab=t}>{t}</button>{/each}
+ {#each ['Model','Results','Studies','Extensions'] as t}<button class={{active:tab===t}} onclick={()=>tab=t}>{t}</button>{/each}
  <div class="grow"></div>
  {#if busy}<progress value={progress}></progress>{/if}
  {#if lab}<select bind:value={remote} aria-label="Run location"><option value={false}>Local only</option><option value={true}>Lab server</option></select>{:else}<span class="location">Local only</span>{/if}
  {#if job}
  <button onclick={()=>{paused=!paused;job?.pause(paused)}}><Pause/>{paused?'Resume':'Pause'}</button>
  <button onclick={()=>job?.cancel()}><Square/>Stop</button>
- {:else}<button class="primary" disabled={!ready||busy} onclick={run}><Play/>{remote?'Submit approved inputs':'Run'}</button>{/if}
+ {:else}<button class="primary" disabled={!ready||busy} onclick={()=>run()}><Play/>{remote?'Submit approved inputs':'Run'}</button>{/if}
  <button aria-label="Toggle inspector" onclick={()=>right=!right}><PanelRight/></button>
 </div>
 {#if remote&&lab}
@@ -224,10 +240,11 @@ function read(event:Event,handler:(contents:string)=>void){
  <button onclick={()=>edit(s=>s.model.pulses.push({speciesId:selected[0],step:feedStep,amount:feedAmount}))}>Add pulse</button>
  {#each model.pulses as p,i}<button onclick={()=>edit(s=>s.model.pulses.splice(i,1))}>Remove {p.speciesId} +{p.amount} at step {p.step}</button>{/each}
  </details></section>
+{:else if tab==='Studies'}<h1>Local studies</h1><Studies {spec} submit={localBatch} {fail}/>
 {:else if tab==='Results'}
  <h1>Concentrations</h1>
  {#if result}
- <section><h2>{result.provider} · revision {result.spec.model.revision}</h2><Plot {result}/></section>
+ <section><h2>{result.provider} · revision {result.spec.model.revision}</h2><Plot {result}/></section>{#key result}<Inspect r={result} {runs}/>{/key}
  <section><h2>Recorded samples</h2><div class="title">
  {#each result.spec.model.species as s}<label><input type="checkbox" value={s.id} bind:group={columns}/>{s.id}</label>{/each}
  <button disabled={!columns.length} onclick={()=>download('trace.csv',csv(result,columns))}>Export CSV</button></div><div class="scroll"><table><thead><tr><th>Time · s</th>{#each result.spec.model.species as s}<th>{s.name} · µM</th>{/each}</tr></thead><tbody>
@@ -274,10 +291,15 @@ function read(event:Event,handler:(contents:string)=>void){
 </article>
 {#if right}
 <aside class="right"><h3><FlaskConical/>Simulation</h3>
- <h4>Method</h4><strong>Euler · fixed step</strong>
+ <label class="field">Method<select aria-label="Method" value={spec.method} onchange={e=>edit(s=>s.method=e.currentTarget.value as RunSpec['method'])}>
+ <option value="euler">Euler · fixed step</option><option value="noise">Multiplicative noise</option><option value="ssa">Gillespie events</option></select></label>
+ <label class="field">Seed<input value={spec.seed} onchange={e=>edit(s=>s.seed=e.currentTarget.value)}/></label>
+ <label class="field">Volume · L<input type="number" step="any" value={model.volume} onchange={e=>edit(s=>s.model.volume=e.currentTarget.valueAsNumber)}/></label>
+ {#if spec.method==='ssa'}<p>Integer counts, rounded at initialization. Try 1e-16 L. Step controls observations. Maximum 100,000 jumps.</p>{/if}
  {#each [['duration','Duration · s'],['step','Step · s'],['every','Steps per sample']] as field}
  <label class="field">{field[1]}<input aria-label={field[1]} type="number" step="any" value={spec[field[0] as 'step']} onchange={e=>edit(d=>d[field[0] as 'step']=e.currentTarget.valueAsNumber)}/></label>
  {/each}
+ {#if checkpoint&&!remote}<button disabled={busy} onclick={()=>run(checkpoint)}>Restore last pause</button>{/if}
  <hr/><h4>Output estimate</h4><p>{estimate(spec).steps.toLocaleString()} steps<br/>{estimate(spec).samples.toLocaleString()} samples<br/>{(estimate(spec).bytes/1024).toFixed(1)} KiB of values</p>
 </aside>
 {/if}

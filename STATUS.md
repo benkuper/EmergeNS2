@@ -7,10 +7,10 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | M0 · Foundations | ████████░░ | 80% | 4 / 5 |
 | M1 · Working demo | ██████████ | 100% | 6 / 6 |
 | M2 · Static preview | ██████████ | 100% | 8 / 8 |
-| M3 · Research tools | ░░░░░░░░░░ | 0% | 0 / 6 |
+| M3 · Research tools | ██████████ | 100% | 6 / 6 |
 | M4 · Lab deployment | ░░░░░░░░░░ | 0% | 0 / 6 |
 | M5 · Scientific parity | ░░░░░░░░░░ | 0% | 0 / 9 |
-| **Overall** | █████░░░░░ | 45% | 18 / 40 |
+| **Overall** | ██████░░░░ | 60% | 24 / 40 |
 
 See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 
@@ -35,12 +35,12 @@ See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 | EN-17 | Passed | SDK pack and inspect, grant review, disable, offline installation and safe mode tested. |
 | EN-18 | Passed | Feed expression compiler and standard pulse equivalence tested. Unknown physics refused. |
 | EN-19 | Passed | Offline Chromium workflow passed. Installation and reproduction guide in docs/extensions.md. Preview only. |
-| EN-20 | Planned | — |
-| EN-21 | Planned | — |
-| EN-22 | Planned | — |
-| EN-23 | Planned | — |
-| EN-24 | Planned | — |
-| EN-25 | Planned | — |
+| EN-20 | Passed | Seeded noise passed 2048-seed mean and variance bands. See docs/dynamics.md. |
+| EN-21 | Passed | SSA ensembles, pending-event restart and zero-event tests passed. |
+| EN-22 | Passed | Initial-condition series, phase canvas and aligned endpoint table tested in Chromium. |
+| EN-23 | Passed | Rust unequal-volume mass balance and instability tests passed. |
+| EN-24 | Passed | Patch replay frame checked against selected CSV data. |
+| EN-25 | Passed | Rust block mean, rejected unbounded memory and worker timeout checked in Vitest and Playwright. |
 | EN-26 | Planned | — |
 | EN-27 | Planned | — |
 | EN-28 | Planned | — |

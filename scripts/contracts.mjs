@@ -43,11 +43,12 @@ const model = obj(
   },
   'Model',
 )
+model.properties.exchanges=array(obj({a:integer,b:integer,va:positive,vb:positive,k:amount},'Exchange'),0,5000)
 const run = obj(
   {
     version: { const: 1 },
     model,
-    method: { enum: ['euler'] },
+    method: { enum: ['euler','noise','ssa'] },
     seed: { ...str, pattern: '^(0|[1-9][0-9]{0,18})$' },
     duration: positive,
     step: positive,
@@ -66,6 +67,7 @@ const result = obj(
   },
   'ResultManifest',
 )
+result.properties.events=array(obj({time:amount,channel:integer},'Jump'),0,100000)
 const ajv = new Ajv({ code: { source: true, esm: true }, strict: false })
 for (const [key, data] of Object.entries({ run, result, model, manifest })) {
   const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', ...data }

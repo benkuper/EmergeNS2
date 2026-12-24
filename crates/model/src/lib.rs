@@ -24,7 +24,25 @@ pub struct Pulse {
     pub step: u32,
     pub amount: f64,
 }
-record!(Model{pulses:Vec<Pulse>,revision:u32,unit:String,volume:f64,species:Vec<Species>,reactions:Vec<Reaction>});
+record!(Exchange {
+    a: usize,
+    b: usize,
+    va: f64,
+    vb: f64,
+    k: f64
+});
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Model {
+    pub pulses: Vec<Pulse>,
+    pub revision: u32,
+    pub unit: String,
+    pub volume: f64,
+    pub species: Vec<Species>,
+    pub reactions: Vec<Reaction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exchanges: Vec<Exchange>,
+}
 record!(RunSpec {
     version: u32,
     model: Model,
@@ -34,7 +52,23 @@ record!(RunSpec {
     step: f64,
     every: u32
 });
-record!(Manifest{spec:RunSpec,provider:String,engine:String,termination:String,t:Vec<f64>,values:Vec<Vec<f64>>});
+record!(Jump {
+    time: f64,
+    channel: usize
+});
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    pub spec: RunSpec,
+    pub provider: String,
+    pub engine: String,
+    pub termination: String,
+    pub t: Vec<f64>,
+    pub values: Vec<Vec<f64>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Jump>,
+}
+#[derive(Serialize, Deserialize)]
 pub struct Channel {
     pub left: Vec<usize>,
     pub right: Vec<usize>,
@@ -52,7 +86,9 @@ impl RunSpec {
         let m = &self.model;
         let count = (self.duration / self.step).ceil();
         if self.version != 1
-            || self.method != "euler"
+            || !matches!(self.method.as_str(), "euler" | "noise" | "ssa")
+            || (!m.exchanges.is_empty() && self.method != "euler")
+            || (self.method == "ssa" && !m.pulses.is_empty())
             || self.every == 0
             || self.duration <= 0.
             || self.step <= 0.
@@ -77,6 +113,25 @@ impl RunSpec {
             })
         {
             return Err("Invalid feed".into());
+        }
+        let mut outgoing = vec![0.; m.species.len()];
+        if m.exchanges.len() > 5000 {
+            return Err("Too many edges".into());
+        }
+        for e in &m.exchanges {
+            if e.a >= outgoing.len()
+                || e.b >= outgoing.len()
+                || e.va <= 0.
+                || e.vb <= 0.
+                || e.k < 0.
+            {
+                return Err("Invalid diffusion edge".into());
+            }
+            outgoing[e.a] += e.k / e.va;
+            outgoing[e.b] += e.k / e.vb;
+        }
+        if outgoing.iter().any(|a| a * self.step > 1.) {
+            return Err("Unstable diffusion step".into());
         }
         let mut ids = HashSet::new();
         for s in &m.species {

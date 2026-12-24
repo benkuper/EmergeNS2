@@ -1,5 +1,12 @@
 use model::{Channel, Manifest, RunSpec};
+mod random;
+use random::{Stream, ssa_until};
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Run {
+    rng: Stream,
+    pending: Option<(f64, usize)>,
+    hazards: Vec<f64>,
+    scale: f64,
     pub out: Manifest,
     channels: Vec<Channel>,
     state: Vec<f64>,
@@ -11,6 +18,11 @@ pub struct Run {
 pub fn derivative(spec: &RunSpec, channels: &[Channel], x: &[f64], dx: &mut [f64]) {
     for (i, s) in spec.model.species.iter().enumerate() {
         dx[i] = s.source - s.sink * x[i]
+    }
+    for edge in &spec.model.exchanges {
+        let flow = edge.k * (x[edge.b] - x[edge.a]);
+        dx[edge.a] += flow / edge.va;
+        dx[edge.b] -= flow / edge.vb;
     }
     for ch in channels {
         let v = ch.left.iter().fold(ch.rate, |a, &i| a * x[i]);
@@ -29,8 +41,41 @@ pub fn derivative(spec: &RunSpec, channels: &[Channel], x: &[f64], dx: &mut [f64
 }
 impl Run {
     pub fn new(spec: RunSpec, provider: &str) -> Result<Self, String> {
-        let channels = spec.compile()?;
+        let mut channels = spec.compile()?;
+        let scale = if spec.method == "ssa" {
+            spec.model.volume * 6.02214076e17
+        } else {
+            1.
+        };
+        let rng = Stream(spec.seed.parse().unwrap());
+        if spec.method == "ssa" {
+            for (i, s) in spec.model.species.iter().enumerate() {
+                if !(1e-12..=1e15).contains(&scale) || s.initial * scale > 1e15 {
+                    return Err("SSA requires a smaller volume. Try 1e-16 L".into());
+                }
+                if s.source > 0. {
+                    channels.push(Channel {
+                        left: vec![],
+                        right: vec![i],
+                        rate: s.source,
+                    })
+                }
+                if s.sink > 0. {
+                    channels.push(Channel {
+                        left: vec![i],
+                        right: vec![],
+                        rate: s.sink,
+                    })
+                }
+            }
+        }
         let state: Vec<_> = spec.model.species.iter().map(|s| s.initial).collect();
+        let mut state = state;
+        if spec.method == "ssa" {
+            for v in &mut state {
+                *v = (*v * scale).round()
+            }
+        }
         let dx = vec![0.; state.len()];
         let mut pulses = std::collections::BTreeMap::new();
         for p in &spec.model.pulses {
@@ -49,9 +94,14 @@ impl Run {
             engine: env!("CARGO_PKG_VERSION").into(),
             termination: "running".into(),
             t: vec![0.],
-            values: state.iter().map(|&v| vec![v]).collect(),
+            values: state.iter().map(|&v| vec![v / scale]).collect(),
+            events: vec![],
         };
         Ok(Self {
+            rng,
+            pending: None,
+            hazards: vec![0.; channels.len()],
+            scale,
             out,
             channels,
             state,
@@ -61,6 +111,17 @@ impl Run {
             time: 0.,
         })
     }
+    pub fn checkpoint(&self) -> String {
+        serde_json::to_string(self).unwrap()
+    }
+    pub fn restore(text: &str) -> Result<Self, String> {
+        let r: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if r.out.engine != env!("CARGO_PKG_VERSION") {
+            return Err("Incompatible checkpoint".into());
+        }
+        r.out.spec.compile()?;
+        Ok(r)
+    }
     pub fn advance(&mut self, n: u32) -> Result<f64, String> {
         let s = &self.out.spec;
         for _ in 0..n {
@@ -68,14 +129,35 @@ impl Run {
                 break;
             }
             let next = ((self.steps + 1) as f64 * s.step).min(s.duration);
-            derivative(s, &self.channels, &self.state, &mut self.dx);
-            for (i, v) in self.state.iter_mut().enumerate() {
-                *v += self.dx[i] * (next - self.time);
-                if !v.is_finite() || *v < 0. {
-                    return Err(format!(
-                        "Invalid concentration for {} at {} s. Reduce step.",
-                        s.model.species[i].id, next
-                    ));
+            if s.method == "ssa" {
+                if !ssa_until(
+                    &mut self.rng,
+                    &mut self.pending,
+                    &mut self.hazards,
+                    &self.channels,
+                    &mut self.state,
+                    self.scale,
+                    s,
+                    &mut self.out.events,
+                    self.time,
+                    next,
+                )? {
+                    continue;
+                }
+            } else {
+                derivative(s, &self.channels, &self.state, &mut self.dx);
+                for (i, v) in self.state.iter_mut().enumerate() {
+                    let dt = next - self.time;
+                    *v += self.dx[i] * dt;
+                    if s.method == "noise" && !s.model.species[i].fixed {
+                        *v *= (0.1 * dt.sqrt() * self.rng.normal() - 0.005 * dt).exp()
+                    }
+                    if !v.is_finite() || *v < 0. {
+                        return Err(format!(
+                            "Invalid concentration for {} at {} s. Reduce step.",
+                            s.model.species[i].id, next
+                        ));
+                    }
                 }
             }
             self.time = next;
@@ -91,7 +173,7 @@ impl Run {
             if self.steps % s.every as u64 == 0 || next >= s.duration {
                 self.out.t.push(next);
                 for (col, v) in self.out.values.iter_mut().zip(&self.state) {
-                    col.push(*v)
+                    col.push(*v / self.scale)
                 }
             }
         }

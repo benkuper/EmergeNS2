@@ -74,5 +74,29 @@
   "EN-19": {
     "done": true,
     "note": "Offline Chromium workflow passed. Installation and reproduction guide in docs/extensions.md. Preview only."
+  },
+  "EN-20": {
+    "done": true,
+    "note": "Seeded noise passed 2048-seed mean and variance bands. See docs/dynamics.md."
+  },
+  "EN-21": {
+    "done": true,
+    "note": "SSA ensembles, pending-event restart and zero-event tests passed."
+  },
+  "EN-22": {
+    "done": true,
+    "note": "Initial-condition series, phase canvas and aligned endpoint table tested in Chromium."
+  },
+  "EN-23": {
+    "done": true,
+    "note": "Rust unequal-volume mass balance and instability tests passed."
+  },
+  "EN-24": {
+    "done": true,
+    "note": "Patch replay frame checked against selected CSV data."
+  },
+  "EN-25": {
+    "done": true,
+    "note": "Rust block mean, rejected unbounded memory and worker timeout checked in Vitest and Playwright."
   }
 }

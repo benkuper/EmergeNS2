@@ -11,6 +11,12 @@ impl Simulation {
     pub fn advance(&mut self, n: u32) -> Result<f64, String> {
         self.0.advance(n)
     }
+    pub fn checkpoint(&self) -> String {
+        self.0.checkpoint()
+    }
+    pub fn restore(text: &str) -> Result<Simulation, String> {
+        Ok(Self(engine::Run::restore(text)?))
+    }
     pub fn result(&self) -> String {
         serde_json::to_string(&self.0.out).unwrap()
     }

@@ -1,7 +1,12 @@
 import type { RunSpec, ResultManifest } from '@core/contracts/types'
 import { validResult } from '@core/contracts/validate.js'
 import { estimate, validate } from '@core/workbench'
-export function start(spec: RunSpec, progress: (value: number) => void) {
+export function start(
+  spec: RunSpec,
+  progress: (value: number) => void,
+  save?: (text: string) => void,
+  checkpoint?: string,
+) {
   validate(spec)
   const cost = estimate(spec)
   if (cost.bytes > 32_000_000 || cost.samples > 9999)
@@ -13,10 +18,11 @@ export function start(spec: RunSpec, progress: (value: number) => void) {
     worker.onmessage = ({ data }) => {
       if (data.error) reject(Error(data.error))
       else if (data.result) resolve(data.result)
+      else if (data.checkpoint) save?.(data.checkpoint)
       else progress(data.progress)
     }
     worker.onerror = (e) => reject(Error(e.message || 'Engine unavailable'))
-    worker.postMessage({ spec })
+    worker.postMessage({ spec, checkpoint })
   }).finally(() => worker.terminate())
   return {
     result,

@@ -144,6 +144,47 @@
           },
           "minItems": 0,
           "maxItems": 1024
+        },
+        "exchanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "title": "Exchange",
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "va": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "vb": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "k": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "a",
+              "b",
+              "va",
+              "vb",
+              "k"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 5000
         }
       },
       "additionalProperties": false,
@@ -158,7 +199,9 @@
     },
     "method": {
       "enum": [
-        "euler"
+        "euler",
+        "noise",
+        "ssa"
       ]
     },
     "seed": {

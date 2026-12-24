@@ -30,10 +30,14 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.spec) {
       await init()
-      run = new Simulation(JSON.stringify(data.spec))
+      run = data.checkpoint
+        ? Simulation.restore(data.checkpoint)
+        : new Simulation(JSON.stringify(data.spec))
       advance()
-    } else if (data.pause) paused = true
-    else if (paused) {
+    } else if (data.pause) {
+      paused = true
+      if (run) self.postMessage({ checkpoint: run.checkpoint() })
+    } else if (paused) {
       paused = false
       advance()
     }
