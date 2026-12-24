@@ -6,3 +6,4 @@ docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32
  -v "$PWD/fixtures:/fixtures:ro" -v "$PWD/services/solvers:/tests:ro" \
  --entrypoint python3 emergens-solvers -B /tests/test_provider.py
 bash scripts/solver.sh < fixtures/polynomial-request.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["roots"][0]["point"] == 1.5'
+bash scripts/solver.sh < fixtures/discover-request.json | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["completeUnderBounds"] and r["cores"][0]["witness"] == {"r1":3,"r2":2}'

@@ -30,11 +30,11 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-08 | Passed | Playwright edits rate, saves JSON, reloads and compares recorded values. |
 | EN-09 | Passed | Script preview, apply and undo plus persisted schema-based threshold tested in browser. |
 | EN-10 | Passed | Five public design-kit contributions with sandboxed handlers. Fixture checks and browser monitor passed. |
-| EN-11 | Passed | Axum /api/v1/trial accepts authorized RunSpec. Rust HTTP service test compares native values and denies invalid token. |
+| EN-11 | Passed | Axum /api/v1/jobs accepts authorized RunSpec. PostgreSQL integration test compares native values and denies invalid tokens. |
 | EN-12 | Passed | Keyboard edits, graph, multiplicity and undo in e2e/graph.spec.ts. |
 | EN-13 | Passed | Rust kinetics tests cover mass balance, repeated IDs, chemostats and flows. Arrhenius converter tested. |
-| EN-14 | Passed | Deterministic chain generator with seeded density. Vitest verifies digest replay. |
-| EN-15 | Passed | IndexedDB draft and checked f64 archive tested in fresh browser with absent package. Bounded storage only. |
+| EN-14 | Passed | Seeded chain and composition generators. Vitest checks reproducible digests and composition rules. |
+| EN-15 | Passed | IndexedDB draft, OPFS storage where available and checked f64 archives. Browser tests cover large draft recovery and absent packages. |
 | EN-16 | Passed | Selected CSV columns are chunked with units and trace revision. Portable fixture compares exact values. |
 | EN-17 | Passed | SDK pack and inspect, grant review, disable, offline installation and safe mode tested. |
 | EN-18 | Passed | Feed expression compiler and standard pulse equivalence tested. Unknown physics refused. |
@@ -53,9 +53,9 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-31 | Passed | Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/benkuper/EmergeNS2/actions/runs/51618943513). |
 | EN-32 | Passed | Small bounded support search with strict subset pruning. Feasible and infeasible toy cases in science.rs. |
 | EN-33 | Passed | Kinetic margins, sample activity, inconclusive outcomes and exportable linked evidence tested. |
-| EN-34 | Passed | Real Z3 tests passed for PAC, multi-PAC and CAC under integer bounds, including timeout handling. |
+| EN-34 | Passed | Real Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, CAC, partial results and timeout handling. [Example](fixtures/discover-request.json). |
 | EN-35 | Passed | Projected Newton tests cover known roots, conservation and marginal stability. Wasm and native compared. |
-| EN-36 | Passed | Real msolve tests passed for exact linear and quadratic inputs, including residual checks. One dynamic variable. |
+| EN-36 | Passed | Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and original residuals. [Limits](docs/analysis.md). |
 | EN-37 | Passed | Censored escape trials reproduce in reverse order. Native and Wasm fixture comparison passed. |
 | EN-38 | Open | Rust and Python agree on the reference path. [Independent reviewer reproduction](docs/review/README.md) pending. |
 | EN-39 | Open | All 27 Chromium, Firefox and WebKit workflows passed locally with the lab. [Remaining reliability and scientific review](docs/support.md). |

@@ -41,7 +41,7 @@
   },
   "EN-11": {
     "done": true,
-    "note": "Axum /api/v1/trial accepts authorized RunSpec. Rust HTTP service test compares native values and denies invalid token."
+    "note": "Axum /api/v1/jobs accepts authorized RunSpec. PostgreSQL integration test compares native values and denies invalid tokens."
   },
   "EN-12": {
     "done": true,
@@ -53,11 +53,11 @@
   },
   "EN-14": {
     "done": true,
-    "note": "Deterministic chain generator with seeded density. Vitest verifies digest replay."
+    "note": "Seeded chain and composition generators. Vitest checks reproducible digests and composition rules."
   },
   "EN-15": {
     "done": true,
-    "note": "IndexedDB draft and checked f64 archive tested in fresh browser with absent package. Bounded storage only."
+    "note": "IndexedDB draft, OPFS storage where available and checked f64 archives. Browser tests cover large draft recovery and absent packages."
   },
   "EN-16": {
     "done": true,
@@ -133,7 +133,7 @@
   },
   "EN-34": {
     "done": true,
-    "note": "Real Z3 tests passed for PAC, multi-PAC and CAC under integer bounds, including timeout handling."
+    "note": "Real Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, CAC, partial results and timeout handling. [Example](fixtures/discover-request.json)."
   },
   "EN-35": {
     "done": true,
@@ -141,7 +141,7 @@
   },
   "EN-36": {
     "done": true,
-    "note": "Real msolve tests passed for exact linear and quadratic inputs, including residual checks. One dynamic variable."
+    "note": "Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and original residuals. [Limits](docs/analysis.md)."
   },
   "EN-37": {
     "done": true,

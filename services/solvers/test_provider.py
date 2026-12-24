@@ -23,6 +23,98 @@ class SolverTest(TestCase):
         self.assertAlmostEqual(result["roots"][0]["point"],2**0.5)
         self.assertFalse(result["complete"])
 
+    def add_species(self, name, **options):
+        extra = dict(self.model["species"][0], id=name, initial=0)
+        extra.update(options)
+        self.model["species"].append(extra)
+        return extra
+
+    def test_conserved_system(self):
+        self.add_species("B")
+        self.add_species("C", initial=7)
+        self.add_species("F", fixed=True, initial="0.5")
+        self.r.update(left=["F", "A"], rate=2, right=["B"], reverse=3)
+        out = provider.polynomial(self.spec)
+        self.assertEqual(out["variables"], ["A", "B", "C"])
+        self.assertEqual(out["conservationLaws"], 2)
+        self.assertEqual(out["roots"][0]["point"], [1.5, 0.5, 7])
+        self.assertEqual(out["roots"][0]["conservationError"], 0)
+
+    def test_coupled_quadratic(self):
+        self.add_species("B", sink=1)
+        self.model["species"][0]["source"] = 2
+        self.r.update(left=["A", "A"], rate="0.5", right=["B"])
+        out = provider.polynomial(self.spec)
+        self.assertEqual(out["conservationLaws"], 0)
+        self.assertEqual(len(out["roots"]), 1)
+        a, b = out["roots"][0]["point"]
+        self.assertAlmostEqual(a, 2**0.5)
+        self.assertAlmostEqual(b, 1)
+        self.assertLess(out["roots"][0]["residual"], 1e-9)
+        self.assertEqual(out["rejected"], 1)
+
+    def test_invalid_solver_outputs(self):
+        self.add_species("B")
+        self.r.update(right=["B"], reverse=3)
+        def run(raw):
+            def solver(program, args, folder):
+                Path(folder, "output").write_text(raw)
+                return ""
+            with patch("provider.solve", side_effect=solver):
+                return provider.polynomial(self.spec)
+        for raw in ("[0,[1,[[[1,1]]]]]:", "[1,2,-1,[]]:", "[0,[1,[[[1,0],[1,1]]]]]:"):
+            self.assertEqual(run(raw)["status"], "unknown")
+        # First vector is stationary with the wrong total. Second conserves
+        # the total but is not stationary. No recombination of coordinates.
+        out = run("[0,[1,[[[3,3],[1,1]],[[1,1],[1,1]]]]]:")
+        self.assertEqual(out["roots"], [])
+        self.assertEqual(out["rejected"], 2)
+        with patch("provider.solve", return_value=None):
+            self.assertEqual(provider.polynomial(self.spec)["status"], "unknown")
+        for i in range(7):
+            self.add_species(f"X{i}")
+        with self.assertRaisesRegex(ValueError, "eight"):
+            provider.polynomial(self.spec)
+
+    def test_discovery(self):
+        self.r.update(right=["A", "A"])
+        self.add_species("B")
+        self.model["reactions"].append(dict(self.r, id="r2", left=["B","B"],
+                                            right=["B"], rate=0, reverse=1))
+        out = provider.main(json.dumps({"spec": self.spec, "kind": "discover"}))
+        self.assertTrue(out["completeUnderBounds"])
+        self.assertEqual(len(out["cores"]), 2)
+        for c in out["cores"]:
+            self.assertEqual(len(c["species"]), 1)
+            key = "r1" if c["species"] == ["A"] else "r2"
+            self.assertEqual(c["reactions"], [key])
+            self.assertGreater(c["witness"][key] * (1 if key == "r1" else -1), 0)
+        limited = provider.discover(self.spec, 4, 8, 1)
+        self.assertFalse(limited["completeUnderBounds"])
+        self.assertEqual(limited["stop"], "resultLimit")
+
+    def test_two_step_cycle(self):
+        self.r.update(right=["B"])
+        self.add_species("B")
+        self.model["reactions"].append(dict(self.r, id="r2", left=["B"], right=["A","A"]))
+        for bound, size in [(2, 4), (3, 3)]:
+            out = provider.discover(self.spec, bound, size, 4)
+            self.assertEqual(out["status"], "provenUnsatUnderBounds")
+        out = provider.discover(self.spec, 3, 4, 4)
+        self.assertEqual(out["cores"][0]["witness"], {"r1": 3, "r2": 2})
+        self.assertTrue(out["completeUnderBounds"])
+
+    def test_bad_evidence(self):
+        for value in (None, "unknown", "sat\\n((v0 1))", "sat\\n((v0 1)(v1 1)) extra"):
+            with patch("provider.solve", return_value=value):
+                out = provider.discover(self.spec, 1, 2, 5)
+                self.assertEqual(out["status"], "unknown")
+                self.assertFalse(out["completeUnderBounds"])
+        with patch("provider.query", return_value=("sat", {"v0": 1, "v1": 1})):
+            out = provider.discover(self.spec, 1, 2, 5)
+            self.assertEqual(out["stop"], "invalidWitness")
+        self.assertEqual(provider.discover(self.spec, 1, 2, 5)["status"], "provenUnsatUnderBounds")
+
     def test_supports(self):
         self.r["right"]=["A","A"]
         for kind in ("pac","cac"):
