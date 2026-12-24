@@ -59,6 +59,6 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-37 | Passed | Censored escape trials reproduce in reverse order. Native and Wasm fixture comparison passed. |
 | EN-38 | Open | Rust and Python agree on the reference path. [Independent reviewer reproduction](docs/review/README.md) pending. |
 | EN-39 | Open | 27 browser workflows passed with the lab. [Database failure drill](docs/lab.md#failure-and-recovery-drill) covers interrupted writes, replay and expiry. [Remaining checks](docs/support.md). |
-| EN-40 | Open | Preview only. SDK guide and operator profile available. Contributor validation and v1 approval pending. |
+| EN-40 | Open | [SDK walkthrough](docs/extensions.md) tested with a custom CSV package in QuickJS. New contributor checks on both deployments and v1 approval remain open. |
 
 </details>

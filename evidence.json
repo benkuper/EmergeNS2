@@ -157,6 +157,6 @@
   },
   "EN-40": {
     "done": false,
-    "note": "Preview only. SDK guide and operator profile available. Contributor validation and v1 approval pending."
+    "note": "[SDK walkthrough](docs/extensions.md) tested with a custom CSV package in QuickJS. New contributor checks on both deployments and v1 approval remain open."
   }
 }

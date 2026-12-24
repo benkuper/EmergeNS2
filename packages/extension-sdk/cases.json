@@ -1,0 +1,124 @@
+[
+  {
+    "handler": "saveLevels",
+    "input": {
+      "model": {
+        "revision": 7,
+        "species": [
+          {
+            "id": "A",
+            "initial": 2
+          },
+          {
+            "id": "B",
+            "initial": 0.25
+          }
+        ]
+      },
+      "selectedIds": []
+    },
+    "expected": {
+      "kind": "download",
+      "name": "starting.levels.tsv",
+      "mediaType": "text/tab-separated-values",
+      "text": "speciesId\tinitial\nA\t2\nB\t0.25\n"
+    }
+  },
+  {
+    "handler": "loadLevels",
+    "input": {
+      "model": {
+        "revision": 7,
+        "species": [
+          {
+            "id": "A",
+            "initial": 2
+          },
+          {
+            "id": "B",
+            "initial": 0.25
+          }
+        ]
+      },
+      "text": "speciesId\tinitial\nA\t2\nB\t0.25\n",
+      "selectedIds": []
+    },
+    "expected": {
+      "kind": "changes",
+      "baseRevision": 7,
+      "ops": [
+        {
+          "op": "setInitial",
+          "speciesId": "A",
+          "value": 2
+        },
+        {
+          "op": "setInitial",
+          "speciesId": "B",
+          "value": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "handler": "scale",
+    "input": {
+      "model": {
+        "revision": 7,
+        "species": [
+          {
+            "id": "A",
+            "initial": 2
+          },
+          {
+            "id": "B",
+            "initial": 0.25
+          }
+        ]
+      },
+      "selectedIds": [
+        "B"
+      ]
+    },
+    "expected": {
+      "kind": "changes",
+      "baseRevision": 7,
+      "ops": [
+        {
+          "op": "setInitial",
+          "speciesId": "B",
+          "value": 0.5
+        }
+      ]
+    }
+  },
+  {
+    "handler": "firstHit",
+    "input": {
+      "item": {
+        "speciesId": "A",
+        "level": 1
+      },
+      "series": {
+        "speciesId": "A",
+        "t": [
+          0,
+          1,
+          2
+        ],
+        "y": [
+          0,
+          1,
+          2
+        ]
+      }
+    },
+    "expected": {
+      "kind": "metric",
+      "label": "First recorded time at or above threshold",
+      "value": 1,
+      "unit": "s",
+      "status": "observed"
+    }
+  }
+]

@@ -34,4 +34,13 @@ Run `python3 scripts/reproduce-path.py` from the root. This second implementatio
 | Domain definitions | Denis Kuperberg | Reviewed commit, date, accepted definitions and exceptions | Pending |
 | Independent path reproduction | Denis Kuperberg, subject to independence confirmation | Implementation, environment, paths, actions, residuals and tolerances | Pending |
 
+## Contributor review
+
+Use the [file format walkthrough](../extensions.md#build-a-file-format) from a clean checkout. A new contributor should record their experience independently of the implementation team.
+
+| Contributor | Commit and package digest | Browser and deployment | Expected and observed result | Problems or decision |
+|---|---|---|---|---|
+| Pending | — | Static | — | — |
+| Pending | — | Private lab | — | — |
+
 Retain preview labeling until both reviews and the release matrix are resolved.

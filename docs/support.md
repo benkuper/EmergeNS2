@@ -12,7 +12,7 @@ The static site and optional lab use the same Rust engine. All functionality is 
 | Autocatalysis | Bounded local candidates and kinetic witnesses, operator Z3 discovery and shared witness checks | science.rs, test_provider.py | Integer bounds, no real-valued completeness. |
 | Steady states | Projected Newton and Schur stability, operator msolve | science.rs, research.test.ts, test_provider.py | Polynomial adapter handles 1–8 dynamic variables and conserved totals. |
 | Advanced studies | Censored escape trials and fixed-time 1D path | science.rs, review/reference.json | Independent reproduction pending. |
-| Extensibility | Selection scripts, TSV, observer, feed expressions, isolated statistics | demo.spec.ts, offline.spec.ts, abi.test.ts | Single installed package, restricted form and output types. No marketplace or public trust review. |
+| Extensibility | Selection scripts, TSV, observer, feed expressions, isolated statistics | demo.spec.ts, offline.spec.ts, abi.test.ts, sdk.test.ts | Single installed package, restricted form and output types. No marketplace or public trust review. |
 | Automation | Shared CLI, Wasm, PostgreSQL jobs, polling and SSE | core.test.ts, research.test.ts, lab.spec.ts, services/api/src/tests.rs | Approved operators run native solvers separately. No public hosting. |
 
 ## Measurement notes
