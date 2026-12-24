@@ -124,7 +124,9 @@ async function stageSolvers(root, work) {
       exec('tar', ['-xf', archive, '-C', work, `${release}/bin/z3`, `${release}/LICENSE.txt`])
       copyFileSync(join(work, release, 'bin', 'z3'), z3)
       copyFileSync(join(work, release, 'LICENSE.txt'), join(root, 'solver', 'Z3-LICENSE.txt'))
-      const prefix = exec('brew', ['--prefix', 'msolve'], { encoding: 'utf8', stdio: 'pipe' }).trim()
+      const prefix =
+        process.env.EMERGENS_MACOS_MSOLVE_ROOT ||
+        exec('brew', ['--prefix', 'msolve'], { encoding: 'utf8', stdio: 'pipe' }).trim()
       copyFileSync(join(prefix, 'bin', 'msolve'), msolve)
       mkdirSync(library, { recursive: true })
       exec('dylibbundler', [
