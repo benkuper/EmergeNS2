@@ -74,6 +74,13 @@ async fn submit(
         .execute(&mut *tx)
         .await
         .map_err(unavailable)?;
+    // The sweeper can be offline. Never hand a retry an unreadable expired
+    // job, or charge expired jobs against the owner's quota.
+    sqlx::query("DELETE FROM jobs WHERE owner=$1 AND expires<=now()")
+        .bind(owner)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
     let value = json!(input);
     let id: String = if let Some(row) =
         sqlx::query("SELECT id,spec=$3 AS same FROM jobs WHERE owner=$1 AND request_key=$2")
@@ -140,7 +147,7 @@ async fn delete(
     Path(id): Path<String>,
 ) -> Response<StatusCode> {
     let n = sqlx::query(
-        "DELETE FROM jobs WHERE owner=$1 AND id=$2 AND state NOT IN('queued','running')",
+        "DELETE FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state NOT IN('queued','running')",
     )
     .bind(auth(&lab, &h)?)
     .bind(id)
@@ -160,21 +167,50 @@ async fn events(
 ) -> Response<Sse<impl futures_core::Stream<Item = Result<Event, Infallible>>>> {
     let owner = auth(&lab, &h)?.to_owned();
     let _ = status(State(lab.clone()), h.clone(), Path(id.clone())).await?;
-    let mut after = h
-        .get("Last-Event-ID")
-        .and_then(|v| v.to_str().ok()?.parse().ok())
-        .or_else(|| q.get("after").copied())
-        .unwrap_or(0);
+    let mut after = match h.get("Last-Event-ID") {
+        Some(value) => value
+            .to_str()
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .ok_or(StatusCode::BAD_REQUEST)?,
+        None => q.get("after").copied().unwrap_or(0),
+    };
+    if after < 0 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let stream = async_stream::stream! {
-    for _ in 0..240{
-    let Ok(rows)=sqlx::query("SELECT seq,e.state,e.progress FROM events e JOIN jobs j ON j.id=e.job WHERE job=$1 AND owner=$2 AND seq>$3 AND expires>now() ORDER BY seq LIMIT 100").bind(&id).bind(&owner).bind(after).fetch_all(&lab.db).await else{break};
-    for r in rows{
-    after=r.get("seq");let state:String=r.get("state");
-    yield Ok(Event::default().id(after.to_string()).data(json!({"state":state,"progress":r.get::<f64,_>("progress")}).to_string()));
-    if !matches!(state.as_str(),"queued"|"running"){return}
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    }
+        for _ in 0..240 {
+            // Read the current state and event window in a single snapshot.
+            // A second query could race a commit and skip its final event.
+            let Ok(rows) = sqlx::query(
+                "SELECT j.state AS current_state, e.seq, e.state, e.progress
+                 FROM jobs j LEFT JOIN events e ON e.job=j.id AND e.seq>$3
+                 WHERE j.id=$1 AND j.owner=$2 AND j.expires>now()
+                 ORDER BY e.seq LIMIT 100"
+            ).bind(&id).bind(&owner).bind(after).fetch_all(&lab.db).await else { break };
+            if rows.is_empty() {
+                return;
+            }
+            let full = rows.len() == 100;
+            for r in rows {
+                let Some(seq) = r.get::<Option<i64>, _>("seq") else {
+                    if !matches!(r.get::<&str,_>("current_state"), "queued" | "running") {
+                        return;
+                    }
+                    break;
+                };
+                after = seq;
+                let state: String = r.get("state");
+                let data = json!({"state": state, "progress": r.get::<f64,_>("progress")});
+                yield Ok(Event::default().id(after.to_string()).data(data.to_string()));
+                if !matches!(state.as_str(), "queued" | "running") {
+                    return;
+                }
+            }
+            if !full {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            }
+        }
     };
     Ok(Sse::new(stream))
 }

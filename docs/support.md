@@ -21,6 +21,8 @@ After `pnpm wasm` and installing Playwright's three browsers, run `node scripts/
 
 On the recorded Windows host, the 100-species chain median was 4.435 ms native, 6 ms in Chromium, 52 ms in Firefox and 10 ms in WebKit. Firefox exceeded the proposed 2× investigation threshold across all six cases. Several WebKit cases also exceeded it. These headless measurements warrant profiling before automatic provider selection. They do not predict performance on other devices.
 
+The [lab drill](lab.md#failure-and-recovery-drill) injects a failed PostgreSQL write during batch publication. It checks recovery, checksum, cursor replay and retention. Physical disk exhaustion and browser quota exhaustion require separate evidence.
+
 ## Before v1
 
-Record the scientific decisions and independent reproduction in [the review packet](review/README.md). See [timing evidence](review/benchmark.json). Extend the evidence with a physical low-memory device, storage exhaustion, and a lab operator’s retention and recovery review. Validate the author workflow with a new contributor. Review distribution licenses, package sandbox and solver isolation. Do not infer proof of absence from an empty search.
+Record the scientific decisions and independent reproduction in [the review packet](review/README.md). See [timing evidence](review/benchmark.json). Extend the evidence with a physical low-memory device, physical storage exhaustion, and a lab operator’s retention and recovery review. Validate the author workflow with a new contributor. Review distribution licenses, package sandbox and solver isolation. Do not infer proof of absence from an empty search.

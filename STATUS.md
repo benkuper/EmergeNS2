@@ -58,7 +58,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-36 | Passed | Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and original residuals. [Limits](docs/analysis.md). |
 | EN-37 | Passed | Censored escape trials reproduce in reverse order. Native and Wasm fixture comparison passed. |
 | EN-38 | Open | Rust and Python agree on the reference path. [Independent reviewer reproduction](docs/review/README.md) pending. |
-| EN-39 | Open | All 27 Chromium, Firefox and WebKit workflows passed locally with the lab. [Remaining reliability and scientific review](docs/support.md). |
+| EN-39 | Open | 27 browser workflows passed with the lab. [Database failure drill](docs/lab.md#failure-and-recovery-drill) covers interrupted writes, replay and expiry. [Remaining checks](docs/support.md). |
 | EN-40 | Open | Preview only. SDK guide and operator profile available. Contributor validation and v1 approval pending. |
 
 </details>

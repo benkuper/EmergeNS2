@@ -153,7 +153,7 @@
   },
   "EN-39": {
     "done": false,
-    "note": "All 27 Chromium, Firefox and WebKit workflows passed locally with the lab. [Remaining reliability and scientific review](docs/support.md)."
+    "note": "27 browser workflows passed with the lab. [Database failure drill](docs/lab.md#failure-and-recovery-drill) covers interrupted writes, replay and expiry. [Remaining checks](docs/support.md)."
   },
   "EN-40": {
     "done": false,

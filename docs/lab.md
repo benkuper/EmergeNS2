@@ -13,9 +13,15 @@ Without containers set DATABASE_URL to a dedicated PostgreSQL database and start
 
 ## Job protocol
 
-All operations except capabilities require Authorization with a Bearer token. POST a RunSpec or an array of up to four RunSpecs to /api/v1/jobs with an Idempotency-Key. GET /api/v1/jobs/{id} to poll, or append /events for SSE with Last-Event-ID. GET /result for the manifest with samples, /chunks/samples for its little-endian f64 time column followed by each series. The status includes the SHA-256 checksum. POST /cancel or DELETE a terminal job by ID. For a batch the result is an ordered array of manifests and the chunk concatenates their samples in that order. Resource limits apply to the sum. All members must finish before publication. Every read enforces ownership and retention.
+All operations except capabilities require Authorization with a Bearer token. POST a RunSpec or an array of up to four RunSpecs to /api/v1/jobs with an Idempotency-Key. GET /api/v1/jobs/{id} to poll, or append /events for SSE with Last-Event-ID. Use `?after=N` for clients without header support. The header takes precedence and both cursors are exclusive. A stream closes immediately once the client has read the terminal event. GET /result for the manifest with samples, /chunks/samples for its little-endian f64 time column followed by each series. The status includes the SHA-256 checksum. POST /cancel or DELETE a terminal job by ID. For a batch the result is an ordered array of manifests and the chunk concatenates their samples in that order. Resource limits apply to the sum. All members must finish before publication. Every read enforces ownership and retention.
 
 The preview stores private artifacts in PostgreSQL. Jobs expire after 24 hours. Limits are two active and 32 retained jobs per owner, one million sample cells, 120 seconds per attempt and three attempts. A lease expires after 30 seconds. Cancellation prevents publication immediately, and the worker observes it between batches. Run `cargo test -p api -- --ignored` only with a disposable database and no live runners.
+
+## Failure and recovery drill
+
+Run the ignored API test with a disposable PostgreSQL instance and schema creation privileges. It installs a trigger confined to one batch to inject SQLSTATE 53100 (disk full) on publication, verifies that no artifact or terminal event leaked, expires the lease and checks that only the replacement attempt publishes. It also checks cursor replay, concurrent retries after expiry, cancellation, deletion, ownership, exhausted retries and the exact binary sample order. The trigger simulates a failed write. A real disk outage can prevent PostgreSQL itself from starting.
+
+During an outage restore database capacity and health first. Compose restarts failed workers automatically. For a manually launched worker, restart `cargo run -p runner` if it exited. Inspect the job with the original identity, use the stored cursor to resume, and compare the chunk digest to the status. Reuse the same submission key and payload during the retention window. Once the job expires the same key creates a new run. A terminal failed job requires an explicit new submission.
 
 ## Approved statistics
 

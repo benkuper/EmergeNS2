@@ -3,6 +3,7 @@ use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
+use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 async fn call(
     l: &Lab,
@@ -12,7 +13,23 @@ async fn call(
     key: &str,
     spec: &str,
 ) -> (u16, Vec<u8>) {
-    let req = Request::builder()
+    request(l, user, method, url, key, spec, None).await
+}
+
+async fn request(
+    l: &Lab,
+    user: &str,
+    method: &str,
+    url: &str,
+    key: &str,
+    spec: &str,
+    cursor: Option<&str>,
+) -> (u16, Vec<u8>) {
+    let mut builder = Request::builder();
+    if let Some(cursor) = cursor {
+        builder = builder.header("Last-Event-ID", cursor);
+    }
+    let req = builder
         .method(method)
         .uri(format!("/api/v1/jobs{url}"))
         .header("Content-Type", "application/json")
@@ -41,6 +58,13 @@ async fn durable_lab() {
         .as_nanos()
         .to_string();
     assert_eq!(call(&lab, "bad", "POST", "", &key, s).await.0, 401);
+    for invalid in [
+        "[]".to_string(),
+        format!("[{s},{{}}]"),
+        format!("[{s},{s},{s},{s},{s}]"),
+    ] {
+        assert_eq!(call(&lab, "alice", "POST", "", &key, &invalid).await.0, 422);
+    }
     let (status, body) = call(&lab, "alice", "POST", "", &key, s).await;
     assert_eq!(status, 202);
     let url = format!(
@@ -79,7 +103,31 @@ async fn durable_lab() {
             assert_eq!(r.values, engine::simulate(r.spec, "native").unwrap().values)
         }
     }
+    check_replay(&lab, &url, &id).await;
+    assert_eq!(call(&lab, "bob", "DELETE", &url, "", "").await.0, 404);
     assert_eq!(call(&lab, "alice", "DELETE", &url, "", "").await.0, 204);
+    check_storage_failure(&lab, &key, s).await;
+    let (code, _) = call(&lab, "alice", "POST", "", &key, s).await;
+    assert_eq!(code, 202);
+    for expected in 1..=3 {
+        let (id, attempt, _) = api::claim(&db).await.unwrap().unwrap();
+        assert_eq!(attempt, expected);
+        sqlx::query("UPDATE jobs SET lease=now()-interval '1 second' WHERE id=$1")
+            .bind(&id)
+            .execute(&db)
+            .await
+            .unwrap();
+        api::sweep(&db).await.unwrap();
+        if expected == 3 {
+            assert!(api::claim(&db).await.unwrap().is_none());
+            let url = format!("/{id}");
+            let status: Value =
+                serde_json::from_slice(&call(&lab, "alice", "GET", &url, "", "").await.1).unwrap();
+            assert_eq!(status["state"], "failed");
+            assert_eq!(status["reason"], "Worker retries exhausted");
+            assert_eq!(call(&lab, "alice", "DELETE", &url, "", "").await.0, 204);
+        }
+    }
     assert_eq!(call(&lab, "alice", "GET", &url, "", "").await.0, 404);
     for suffix in ["1", "2", "3"] {
         let (code, _) = call(&lab, "alice", "POST", "", &(key.clone() + suffix), s).await;
@@ -94,15 +142,197 @@ async fn durable_lab() {
     );
     assert!(!api::perform(&db, &id, n, data).await.unwrap());
     sqlx::query("UPDATE jobs SET expires=now() WHERE request_key LIKE $1 AND owner='a'")
-        .bind(key + "%")
+        .bind(key.clone() + "%")
+        .execute(&db)
+        .await
+        .unwrap();
+    for suffix in ["", "/events", "/result", "/chunks/samples"] {
+        assert_eq!(
+            call(&lab, "alice", "GET", &format!("/{id}{suffix}"), "", "")
+                .await
+                .0,
+            404
+        );
+    }
+    let retry_key = key + "1";
+    let (a, b) = tokio::join!(
+        call(&lab, "alice", "POST", "", &retry_key, s),
+        call(&lab, "alice", "POST", "", &retry_key, s),
+    );
+    assert_eq!(a, b);
+    assert_eq!(a.0, 202);
+    let next = serde_json::from_slice::<Value>(&a.1).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(next, id);
+    assert_eq!(
+        call(&lab, "alice", "GET", &format!("/{next}"), "", "")
+            .await
+            .0,
+        200
+    );
+    sqlx::query("UPDATE jobs SET expires=now() WHERE id=$1")
+        .bind(&next)
         .execute(&db)
         .await
         .unwrap();
     api::sweep(&db).await.unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events WHERE job=$1")
+        .bind(&next)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
     assert_eq!(
         call(&lab, "alice", "GET", &format!("/{id}"), "", "")
             .await
             .0,
         404
     )
+}
+
+async fn check_replay(lab: &Lab, url: &str, id: &str) {
+    let seq: Vec<i64> = sqlx::query_scalar("SELECT seq FROM events WHERE job=$1 ORDER BY seq")
+        .bind(id)
+        .fetch_all(&lab.db)
+        .await
+        .unwrap();
+    let cursor = seq[seq.len() - 2].to_string();
+    let last = seq.last().unwrap().to_string();
+    let data = call(
+        lab,
+        "alice",
+        "GET",
+        &format!("{url}/events?after={cursor}"),
+        "",
+        "",
+    )
+    .await;
+    assert_eq!(data.0, 200);
+    let stream = String::from_utf8(data.1.clone()).unwrap();
+    assert_eq!(stream.matches("data:").count(), 1);
+    assert!(stream.contains("completed"));
+    let endpoint = format!("{url}/events?after=0");
+    assert_eq!(
+        request(lab, "alice", "GET", &endpoint, "", "", Some(&cursor)).await,
+        data
+    );
+    let closed = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        request(lab, "alice", "GET", &endpoint, "", "", Some(&last)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(closed, (200, vec![]));
+    for malformed in ["-1", "bad"] {
+        assert_eq!(
+            request(lab, "alice", "GET", &endpoint, "", "", Some(malformed))
+                .await
+                .0,
+            400
+        );
+    }
+    let status: Value =
+        serde_json::from_slice(&call(lab, "alice", "GET", url, "", "").await.1).unwrap();
+    let bytes = call(
+        lab,
+        "alice",
+        "GET",
+        &format!("{url}/chunks/samples"),
+        "",
+        "",
+    )
+    .await
+    .1;
+    assert_eq!(status["sha256"], format!("{:x}", Sha256::digest(bytes)));
+}
+
+async fn check_storage_failure(lab: &Lab, key: &str, spec: &str) {
+    // Fault injection is scoped to the disposable test job. The database
+    // raises the disk_full SQLSTATE during atomic batch publication.
+    let payload = format!("[{spec},{}]", spec.replace("42", "43"));
+    let (code, _) = call(lab, "alice", "POST", "", key, &payload).await;
+    assert_eq!(code, 202);
+    let db = &lab.db;
+    let (id, attempt, data) = api::claim(db).await.unwrap().unwrap();
+    let url = format!("/{id}");
+    assert_eq!(
+        call(lab, "bob", "POST", &format!("{url}/cancel"), "", "")
+            .await
+            .0,
+        404
+    );
+    assert!(id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'));
+    sqlx::raw_sql(&format!(
+        "
+        CREATE OR REPLACE FUNCTION test_storage_fault() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'injected storage failure' USING ERRCODE='53100'; END $$;
+        CREATE OR REPLACE TRIGGER test_storage_fault BEFORE UPDATE OF artifact ON jobs
+        FOR EACH ROW WHEN (NEW.id='{id}') EXECUTE FUNCTION test_storage_fault();"
+    ))
+    .execute(db)
+    .await
+    .unwrap();
+    let result = api::perform(db, &id, attempt, data.clone()).await;
+    sqlx::raw_sql("DROP TRIGGER test_storage_fault ON jobs; DROP FUNCTION test_storage_fault();")
+        .execute(db)
+        .await
+        .unwrap();
+    let err = result.unwrap_err();
+    assert_eq!(
+        err.as_database_error().unwrap().code().as_deref(),
+        Some("53100")
+    );
+    let consistent: bool = sqlx::query_scalar(
+        "SELECT state='running' AND artifact IS NULL AND checksum IS NULL AND manifest IS NULL
+         AND NOT EXISTS(SELECT 1 FROM events WHERE job=$1 AND state='completed') FROM jobs WHERE id=$1"
+    ).bind(&id).fetch_one(db).await.unwrap();
+    assert!(consistent);
+    for suffix in ["/result", "/chunks/samples"] {
+        assert_eq!(
+            call(lab, "alice", "GET", &format!("{url}{suffix}"), "", "")
+                .await
+                .0,
+            404
+        );
+    }
+    sqlx::query("UPDATE jobs SET lease=now()-interval '1 second' WHERE id=$1")
+        .bind(&id)
+        .execute(db)
+        .await
+        .unwrap();
+    let (retry, new, again) = api::claim(db).await.unwrap().unwrap();
+    assert_eq!(retry, id);
+    assert!(!api::perform(db, &id, attempt, data).await.unwrap());
+    assert!(api::perform(db, &retry, new, again).await.unwrap());
+    let n: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM events WHERE job=$1 AND state='completed'")
+            .bind(&id)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    assert_eq!(n, 1);
+    let (_, bytes) = call(lab, "alice", "GET", &format!("{url}/result"), "", "").await;
+    let result: Vec<model::Manifest> = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(result.len(), 2);
+    let expected: Vec<u8> = result
+        .iter()
+        .flat_map(|m| m.t.iter().chain(m.values.iter().flatten()))
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    assert_eq!(
+        call(
+            lab,
+            "alice",
+            "GET",
+            &format!("{url}/chunks/samples"),
+            "",
+            ""
+        )
+        .await
+        .1,
+        expected
+    );
+    assert_eq!(call(lab, "alice", "DELETE", &url, "", "").await.0, 204);
 }
