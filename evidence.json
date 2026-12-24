@@ -57,7 +57,7 @@
   },
   "EN-15": {
     "done": true,
-    "note": "IndexedDB draft, OPFS storage where available and checked f64 archives. Browser tests cover large draft recovery and absent packages."
+    "note": "IndexedDB draft, OPFS storage where available and checked f64 archives. Browser tests cover large draft recovery, absent packages, [quota and failed write recovery](apps/web/check-storage.mjs)."
   },
   "EN-16": {
     "done": true,

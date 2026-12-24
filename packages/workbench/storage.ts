@@ -10,12 +10,21 @@ export async function archive(project: unknown, runs: ResultManifest[], lock: un
     'project.json': json(project),
     'extensions.lock.json': json(lock),
   }
+  if (runs.length > 12) throw Error('Archive supports up to 12 runs')
   let size = 0
   for (const [i, r] of runs.entries()) {
     const path = 'runs/' + i + '/'
-    const bytes = new Uint8Array((1 + r.values.length) * r.t.length * 8)
-    size += bytes.length
+    if (
+      !validResult(r) ||
+      r.values.length !== r.spec.model.species.length ||
+      r.values.some((col) => col.length !== r.t.length) ||
+      r.t.some((x, i) => i > 0 && x <= r.t[i - 1])
+    )
+      throw Error('Invalid run dimensions or samples')
+    const length = (1 + r.values.length) * r.t.length * 8
+    size += length
     if (size > limit - 4194304) throw Error('Archive exceeds 64 MiB')
+    const bytes = new Uint8Array(length)
     const view = new DataView(bytes.buffer)
     ;[r.t, ...r.values].forEach((col, j) =>
       col.forEach((v, k) => view.setFloat64((j * r.t.length + k) * 8, v, true)),
@@ -36,12 +45,25 @@ export async function archive(project: unknown, runs: ResultManifest[], lock: un
   )
   if (Object.values(files).reduce((n, f) => n + f.length, 0) > limit) throw Error('Archive too large')
   const bytes = zipSync(files, { level: 1 })
+  if (bytes.length > limit) throw Error('Compressed archive exceeds 64 MiB')
   return new Blob([new Uint8Array(bytes)])
 }
 export async function restore(bytes: Uint8Array) {
   const f = unzip(bytes, limit)
   const read = (k: string) => JSON.parse(strFromU8(f[k]))
   const sums = read('checksums.json')
+  const expected = new Set(['project.json', 'extensions.lock.json'])
+  for (let i = 0; i < 12 && f['runs/' + i + '/manifest.json']; i++) {
+    expected.add('runs/' + i + '/manifest.json')
+    expected.add('runs/' + i + '/samples.bin')
+  }
+  if (
+    !sums ||
+    Object.keys(f).length !== expected.size + 1 ||
+    Object.keys(sums).length !== expected.size ||
+    [...expected].some((k) => !Object.hasOwn(f, k) || !Object.hasOwn(sums, k))
+  )
+    throw Error('Missing, extra or non-contiguous archive entries')
   for (const k of Object.keys(f))
     if (k !== 'checksums.json' && (await digest(f[k])) !== sums[k]) throw Error('Corrupt archive: ' + k)
   const project = read('project.json'),

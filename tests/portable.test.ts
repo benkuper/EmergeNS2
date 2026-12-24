@@ -29,6 +29,14 @@ test('archive samples, selected CSV, corruption and traversal', async () => {
     'provider,revision,time_s,S2_uM\nbrowser,1,0,0\nbrowser,1,1,2\n',
   )
   const files = unzip(bytes)
+  const partial = { ...files }
+  delete partial['runs/0/manifest.json']
+  await expect(restore(zipSync(partial))).rejects.toThrow(/archive entries/)
+  await expect(restore(zipSync({ ...files, 'extra.json': strToU8('{}') }))).rejects.toThrow(
+    /archive entries/,
+  )
+  await expect(archive(p, Array(13).fill(r), null)).rejects.toThrow(/12 runs/)
+  await expect(archive(p, [{ ...r, values: [[10], [0, 2]] }], null)).rejects.toThrow(/dimensions/)
   files['runs/0/samples.bin'][0] ^= 1
   await expect(restore(zipSync(files))).rejects.toThrow()
   expect(() => unzip(zipSync({ '../bad': new Uint8Array() }))).toThrow()

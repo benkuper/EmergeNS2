@@ -57,30 +57,47 @@ export async function persist(project: object, runs: ResultManifest[]) {
   return locked(async () => {
     const dir = await directory(),
       refs: (Ref | ResultManifest)[] = []
+    // Keep new chunks private until their IndexedDB references commit.
+    const created: string[] = []
+    const pending = new Map<ResultManifest, Ref>()
     let inline = 0
-    for (const r of runs) {
-      const size = estimate(r.spec).bytes + (r.events?.length ?? 0) * 32
-      if (size < 524288 || !dir) {
-        inline += size
-        if (inline > 32_000_000) throw Error('Local result limit reached. Download an archive.')
-        refs.push(r)
-        continue
+    try {
+      for (const r of runs) {
+        const size = estimate(r.spec).bytes + (r.events?.length ?? 0) * 32
+        if (size < 524288 || !dir) {
+          inline += size
+          if (inline > 32_000_000) throw Error('Local result limit reached. Download an archive.')
+          refs.push(r)
+          continue
+        }
+        const cached = pending.get(r) ?? known.get(r)
+        if (cached && (await dir.getFileHandle(cached.key).catch(() => null))) {
+          refs.push(cached)
+          continue
+        }
+        const bytes = new Uint8Array(await (await archive({ lock: null }, [r], null)).arrayBuffer())
+        const ref = { key: crypto.randomUUID() + '.chunk', hash: await digest(bytes) }
+        const handle = await dir.getFileHandle(ref.key, { create: true })
+        created.push(ref.key)
+        const stream = await handle.createWritable()
+        try {
+          await stream.write(bytes)
+          await stream.close()
+        } catch (error) {
+          await stream.abort().catch(() => {})
+          throw error
+        }
+        pending.set(r, ref)
+        refs.push(ref)
       }
-      const cached = known.get(r)
-      if (cached && (await dir.getFileHandle(cached.key).catch(() => null))) {
-        refs.push(cached)
-        continue
-      }
-      const bytes = new Uint8Array(await (await archive({ lock: null }, [r], null)).arrayBuffer())
-      const ref = { key: crypto.randomUUID() + '.chunk', hash: await digest(bytes) }
-      const handle = await dir.getFileHandle(ref.key, { create: true })
-      const stream = await handle.createWritable()
-      await stream.write(bytes)
-      await stream.close()
-      known.set(r, ref)
-      refs.push(ref)
+      await set('draft', { ...project, runs: refs })
+    } catch (error) {
+      if (dir) for (const key of created) await dir.removeEntry(key).catch(() => {})
+      if (error instanceof DOMException && error.name === 'QuotaExceededError')
+        throw Error('Browser storage is full. Download an archive before closing this tab.')
+      throw error
     }
-    await set('draft', { ...project, runs: refs })
+    for (const [run, ref] of pending) known.set(run, ref)
     if (dir && navigator.locks) await collect(dir, refs).catch(() => {})
   })
 }

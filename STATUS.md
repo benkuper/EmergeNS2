@@ -34,7 +34,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-12 | Passed | Keyboard edits, graph, multiplicity and undo in e2e/graph.spec.ts. |
 | EN-13 | Passed | Rust kinetics tests cover mass balance, repeated IDs, chemostats and flows. Arrhenius converter tested. |
 | EN-14 | Passed | Seeded chain and composition generators. Vitest checks reproducible digests and composition rules. |
-| EN-15 | Passed | IndexedDB draft, OPFS storage where available and checked f64 archives. Browser tests cover large draft recovery and absent packages. |
+| EN-15 | Passed | IndexedDB draft, OPFS storage where available and checked f64 archives. Browser tests cover large draft recovery, absent packages, [quota and failed write recovery](apps/web/check-storage.mjs). |
 | EN-16 | Passed | Selected CSV columns are chunked with units and trace revision. Portable fixture compares exact values. |
 | EN-17 | Passed | SDK pack and inspect, grant review, disable, offline installation and safe mode tested. |
 | EN-18 | Passed | Feed expression compiler and standard pulse equivalence tested. Unknown physics refused. |

@@ -38,6 +38,7 @@ jobs:
           DATABASE_URL: postgres://postgres:ci@localhost/postgres
       - run: pnpm build && pnpm check && pnpm test
       - run: pnpm exec playwright install --with-deps chromium
+      - run: node apps/web/check-storage.mjs
       - run: pnpm e2e
       - run: bash scripts/lab-ci.sh
       - run: pnpm build && pnpm e2e
