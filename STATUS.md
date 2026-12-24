@@ -21,7 +21,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | Item | State | Evidence or next check |
 |---|---|---|
 | EN-01 | Open | Draft assigned to Denis Kuperberg. [Scientific sign-off](docs/review/README.md) outstanding. |
-| EN-02 | Passed | Playwright static shell passed at / and /lab without an API. |
+| EN-02 | Passed | Static root and subdirectory tests passed. The [GitHub Pages workbench](https://benkuper.github.io/EmergeNS2/workbench/) ran a local simulation without API traffic. |
 | EN-03 | Passed | Shared Rust and Vitest fixtures, finite-number checks and generated validators. [Wire compatibility](docs/support.md#wire-compatibility) tested against v0.5.0-preview. |
 | EN-04 | Passed | QuickJS memory, interrupt and ambient access tests in tests/core.test.ts. Supervisor terminates disposable worker. |
 | EN-05 | Passed | Wasm and native traces matched. Euler refinement and analytical tolerance passed. |
@@ -58,7 +58,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-36 | Passed | Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and residuals. Queued lab jobs preserve explicit decimal strings. [Limits](docs/analysis.md). |
 | EN-37 | Passed | [Escape study](docs/analysis.md) streams cumulative histograms. [Durable lab studies](docs/lab.md#durable-research-studies) replay counts and use the same indexed seeds as native shards. |
 | EN-38 | Open | Rust and Python agree on scalar and conserved two-species paths across three resolutions and three starting paths each. CI saves the comparisons. [Independent reviewer reproduction](docs/review/README.md) pending. |
-| EN-39 | Open | [Provider checks](docs/lab.md#provider-comparison), [failed publication](docs/lab.md#failure-and-recovery-drill) and browser quota tests. Awaiting [physical device evidence](docs/review/README.md#low-memory-device-review) and review. |
+| EN-39 | Open | [Provider checks](docs/lab.md#provider-comparison), [failed publication](docs/lab.md#failure-and-recovery-drill), browser quota tests and checked research downloads. Awaiting [physical device evidence](docs/review/README.md#low-memory-device-review) and review. |
 | EN-40 | Open | [SDK walkthrough](docs/extensions.md) tested with a custom CSV package in QuickJS. New contributor checks on both deployments and v1 approval remain open. |
 
 </details>

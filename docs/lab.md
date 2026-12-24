@@ -30,7 +30,7 @@ curl --fail-with-body http://127.0.0.1:8080/api/v1/jobs \
 
 The escape worker runs up to 2,048 trials in bounded groups. It uses global trial indices for seeds and saves cumulative histograms and censor counts. GET the job after a disconnect for its latest `partial` counts. Resume SSE with the last acknowledged event ID to replay intermediate counts. The `attempt` increments when a lease is reclaimed, and the histogram restarts from that attempt's first trial. Use counts from the active attempt.
 
-The same job protocol accepts `path`, `steady` and `cores` with the parameters and model limits in [Analysis](analysis.md). A path job accepts a scalar endpoint for one species or a vector for a coupled path. Escape jobs disallow equilibrium stopping and enforce server work limits. Native Z3 and msolve remain separate operator commands. Results include the recipe, numerical evidence, engine, provider and digest. Download the exact result bytes at `/chunks/evidence` and verify their SHA-256 using the job status. Study submissions use the same ownership, retries, cancellation and retention as runs. The current workbench offers these research tools locally. Durable research is available through the lab API.
+The same job protocol accepts `path`, `steady` and `cores` with the parameters and model limits in [Analysis](analysis.md). A path job accepts a scalar endpoint for one species or a vector for a coupled path. Escape jobs disallow equilibrium stopping and enforce server work limits. Native Z3 and msolve remain separate operator commands. Results include the recipe, numerical evidence, engine, provider and digest. Download the exact result bytes at `/chunks/evidence` and verify their SHA-256 using the job status. Study submissions use the same ownership, retries, cancellation and retention as runs. The Studies panel can run an analysis locally or review the same recipe for a durable lab job. When returning to a saved research job, enter the token and reconnect. The browser checks the evidence checksum before showing results or offering the original file.
 
 ## Queued native solver jobs
 
@@ -51,7 +51,7 @@ curl --fail-with-body http://127.0.0.1:8080/api/v1/jobs \
 
 The runner sends the recipe through a Unix socket to a separate container with no network. The solver container receives no lab token or database connection string. It has a read-only root filesystem, a temporary working directory, process and memory limits, and a per-request deadline. Each result includes the solver's bounded answer, package versions and the submitted recipe. Download the original bytes at `/chunks/evidence` to verify the job checksum. A job may complete with an `unknown` or `unsupported` answer. A transport failure leaves the job failed with an actionable reason. Cancellation immediately prevents publication. A solver already working can run to its bounded deadline.
 
-The base Compose deployment and legacy installations can continue without the solver profile. Existing workbench research controls run locally. Send a reviewed solver recipe explicitly through the lab API to use the queue.
+The base Compose deployment and legacy installations can continue without the solver profile. In a connected workbench, use the Studies panel to review an msolve root search, Z3 discovery or a PAC or CAC request for an identified core. The preview shows the exact payload and retention before transfer. Use the API or offline command when you need to supply decimal strings with more precision than the editor.
 
 ## Provider comparison
 

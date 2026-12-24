@@ -5,7 +5,7 @@
   },
   "EN-02": {
     "done": true,
-    "note": "Playwright static shell passed at / and /lab without an API."
+    "note": "Static root and subdirectory tests passed. The [GitHub Pages workbench](https://benkuper.github.io/EmergeNS2/workbench/) ran a local simulation without API traffic."
   },
   "EN-03": {
     "done": true,
@@ -153,7 +153,7 @@
   },
   "EN-39": {
     "done": false,
-    "note": "[Provider checks](docs/lab.md#provider-comparison), [failed publication](docs/lab.md#failure-and-recovery-drill) and browser quota tests. Awaiting [physical device evidence](docs/review/README.md#low-memory-device-review) and review."
+    "note": "[Provider checks](docs/lab.md#provider-comparison), [failed publication](docs/lab.md#failure-and-recovery-drill), browser quota tests and checked research downloads. Awaiting [physical device evidence](docs/review/README.md#low-memory-device-review) and review."
   },
   "EN-40": {
     "done": false,

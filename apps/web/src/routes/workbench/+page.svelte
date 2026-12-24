@@ -1466,9 +1466,10 @@
 
 {#snippet studies()}
   <article>
-    <h1>Local studies</h1>
+    <h1>Studies</h1>
     <Research
       {spec}
+      {lab}
       restart={(values) => edit((d) => d.model.species.forEach((s, i) => (s.initial = values[i])))}
     /><Studies {spec} submit={localBatch} {fail} />
   </article>

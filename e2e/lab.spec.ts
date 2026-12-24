@@ -29,3 +29,43 @@ test('private lab reconnect and deletion', async ({ page }) => {
   await page.getByText('Delete lab copy').click()
   await expect(page.getByText('Reconnect')).toHaveCount(0)
 })
+
+test('review native solver input and reconnect to checked evidence', async ({ page }) => {
+  await page.route('**/deployment.json', (r) => r.fulfill({ json: { apiBase: '/api/v1' } }))
+  let posts = 0
+  let tamper = true
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const pathname = new URL(req.url()).pathname
+    if (req.method() === 'POST' && pathname.endsWith('/jobs')) posts++
+    const response = await route.fetch({
+      url: (process.env.LAB_TEST_URL || 'http://127.0.0.1:7300') + pathname,
+    })
+    if (tamper && pathname.endsWith('/chunks/evidence') && response.ok()) {
+      tamper = false
+      await route.fulfill({ response, body: '{}' })
+    } else await route.fulfill({ response })
+  })
+  await page.goto('./workbench/')
+  await page.getByRole('tab', { name: 'Studies', exact: true }).click()
+  await page.getByRole('button', { name: 'Review msolve job' }).click()
+  await expect(page.getByLabel('Research job inputs')).toContainText('polynomial')
+  expect(posts).toBe(0)
+  await page.getByLabel('Research access token').fill(process.env.LAB_TEST_TOKEN!)
+  await page.getByRole('button', { name: 'Submit reviewed research' }).click()
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Research evidence checksum mismatch' }),
+  ).toBeVisible()
+  await page.reload()
+  await page.getByRole('tab', { name: 'Studies', exact: true }).click()
+  await expect(page.getByText('Lab research job saved')).toBeVisible()
+  await page.getByLabel('Research access token').fill(process.env.LAB_TEST_TOKEN!)
+  await page.getByRole('button', { name: 'Reconnect research job' }).click()
+  await expect(page.getByText('Verified research evidence · witnessFound')).toBeVisible()
+  const file = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download research evidence' }).click()
+  expect((await file).suggestedFilename()).toBe('research-evidence.json')
+  expect(posts).toBe(1)
+  await page.getByRole('button', { name: 'Delete research job' }).click()
+  await expect(page.getByRole('button', { name: 'Reconnect research job' })).toHaveCount(0)
+})

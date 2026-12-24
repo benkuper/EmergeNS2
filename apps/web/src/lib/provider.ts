@@ -33,7 +33,15 @@ export function start(
     pause: (pause: boolean) => worker.postMessage({ pause }),
   }
 }
-export async function discover(base: string) {
+export type LabCapabilities = {
+  apiBase: string
+  retention: number
+  batch: number
+  methods: string[]
+  studies: string[]
+  nativeSolvers: string[]
+}
+export async function discover(base: string): Promise<LabCapabilities | null> {
   const { apiBase } = await (await fetch(base + '/deployment.json')).json()
   if (apiBase === null) return null
   if (
@@ -49,5 +57,14 @@ export async function discover(base: string) {
   const c = await r.json()
   if (c.protocolMajor !== 1 || !c.durable || !Array.isArray(c.methods) || !c.methods.includes('euler'))
     throw Error('Incompatible lab API')
-  return { apiBase, retention: c.retentionHours, batch: c.maxBatch ?? 1, methods: c.methods }
+  const list = (value: unknown) =>
+    Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []
+  return {
+    apiBase,
+    retention: c.retentionHours,
+    batch: c.maxBatch ?? 1,
+    methods: list(c.methods),
+    studies: list(c.studies),
+    nativeSolvers: list(c.nativeSolvers),
+  }
 }
