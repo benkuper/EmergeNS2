@@ -24,7 +24,9 @@ test('private lab reconnect and deletion', async ({ page }) => {
   await expect(page.locator('.uplot')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Runs · 2', exact: true })).toBeVisible()
   expect(posts).toBe(1)
+  const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE')
   await page.getByText('Delete lab copy').click()
+  expect((await deleted).status()).toBe(204)
   await expect(page.getByText('Reconnect')).toHaveCount(0)
 })
 
@@ -69,6 +71,8 @@ test('one click runs a native solver and reconnects to verified evidence', async
   await page.getByRole('button', { name: 'Download research evidence' }).click()
   expect((await file).suggestedFilename()).toBe('research-evidence.json')
   expect(posts).toBe(1)
+  const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE')
   await page.getByRole('button', { name: 'Delete research job' }).click()
+  expect((await deleted).status()).toBe(204)
   await expect(page.getByRole('button', { name: 'Reconnect research job' })).toHaveCount(0)
 })
