@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { extname } from 'node:path'
 import { chromium } from '@playwright/test'
 import { unzipSync } from 'fflate'
@@ -32,6 +33,21 @@ const mime = {
 }
 const browser = await chromium.launch()
 try {
+  const device = 'target/preview/device-review.html'
+  writeFileSync(device, unzipSync(read('review.zip'))['device-review.html'])
+  const check = await browser.newPage()
+  await check.context().setOffline(true)
+  await check.goto(pathToFileURL(device).href)
+  await check.getByRole('button', { name: 'Run tests' }).click()
+  await check.locator('#save:enabled').waitFor({ timeout: 120000 })
+  assert.equal(await check.locator('#status').textContent(), 'All cases matched')
+  const download = check.waitForEvent('download')
+  await check.locator('#save').click()
+  const report = JSON.parse(readFileSync(await (await download).path(), 'utf8'))
+  assert.equal(report.cases.length, 6)
+  assert(report.cases.every((c) => c.matches && c.wasmBytes > 0 && c.p95Ms >= c.medianMs))
+  await check.close()
+  console.log('Offline device review passed for six cases')
   for (const [file, base] of builds) {
     const site = unzipSync(read(file))
     const page = await browser.newPage({ serviceWorkers: 'block' })

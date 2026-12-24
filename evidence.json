@@ -153,7 +153,7 @@
   },
   "EN-39": {
     "done": false,
-    "note": "27 browser workflows passed with the lab. [Database failure drill](docs/lab.md#failure-and-recovery-drill) covers interrupted writes, replay and expiry. [Remaining checks](docs/support.md)."
+    "note": "[Provider checks](docs/lab.md#provider-comparison), [failed publication](docs/lab.md#failure-and-recovery-drill) and browser quota tests. Awaiting [physical device evidence](docs/review/README.md#low-memory-device-review) and review."
   },
   "EN-40": {
     "done": false,

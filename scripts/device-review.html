@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EmergeNS · Device review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:clamp(20px,5vw,60px);max-width:970px;background:#f6f7f3;color:#193735;font:16px/1.5 system-ui,sans-serif}
+header{border-top:5px solid #16695f;padding:20px 0;font-weight:650;letter-spacing:.06em}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.1;margin:.25em 0}
+p{max-width:72ch}
+button,input{font:inherit;border:1px solid #9aafab;border-radius:6px;padding:.65rem .9rem;background:white;color:inherit}
+button{cursor:pointer;font-weight:600}
+button:first-child{background:#16695f;color:white;border-color:#16695f}
+button:disabled{opacity:.55;cursor:default}
+input{display:block;width:min(100%,440px);margin:5px 0 16px}
+section{overflow-x:auto;background:white;border:1px solid #cdd8d3;border-radius:9px;margin-top:1rem}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+th,td{text-align:right;padding:14px 12px;border-bottom:1px solid #e1ebe6}
+th:first-child,td:first-child{text-align:left}
+th{background:#e8f0ed}
+footer{color:#46615b;font-size:14px;margin-top:1rem}
+</style>
+<header>EMERGENS &nbsp; / &nbsp; RESEARCH PREVIEW</header>
+<h1>Test this device</h1>
+<p>Run six reference networks on this device. Each test measures one initial run and 20 repetitions, then compares the last run with the native engine. The file works offline. Results stay here until you save them.</p>
+<label>Device model and installed memory, if known<input id="device" maxlength="160" placeholder="Optional"></label>
+<div>
+<button id="start">Run tests</button>
+<button id="stop" disabled>Stop</button>
+<button id="save" disabled>Save JSON</button>
+</div>
+<p role="status" id="status">Ready to run</p>
+<section><table>
+<thead><tr><th>Network</th><th>First (ms)</th><th>Median (ms)</th><th>p95 (ms)</th><th>Wasm (MiB)</th><th>Match</th></tr></thead>
+<tbody></tbody></table></section>
+<footer>Times cover integration alone. Wasm memory is the allocated linear memory after each case. The browser may reuse this allocation. Whole-device memory use is outside this measurement.</footer>
+<script>
+const data=/*PAYLOAD*/
+const get=id=>document.getElementById(id)
+const rows=document.querySelector('tbody')
+let worker,report,url
+function finish(state){
+  worker.onmessage=worker.onerror=null
+  worker.terminate()
+  URL.revokeObjectURL(url)
+  report.state=state
+  get('status').textContent=state
+  get('start').disabled=get('save').disabled=get('device').disabled=false
+  get('stop').disabled=true
+}
+get('start').onclick=()=>{
+  const {worker:source,engineHash,...input}=data
+  rows.replaceChildren()
+  report={engineHash,date:new Date().toISOString(),device:get('device').value,
+    browser:navigator.userAgent,approximateDeviceMemoryGiB:navigator.deviceMemory??null,cases:[]}
+  url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
+  worker=new Worker(url)
+  get('start').disabled=get('save').disabled=get('device').disabled=true
+  get('stop').disabled=false
+  get('status').textContent='Running '+data.names[0]
+  worker.onerror=()=>finish('Worker failed. Try opening the file in another browser.')
+  worker.onmessage=({data:{row,error,done}})=>{
+    if(error) return finish(error)
+    if(done) return finish(report.cases.every(c=>c.matches)?'All cases matched':'Review differences')
+    report.cases.push(row)
+    const tr=rows.insertRow()
+    for(const value of [row.name,row.firstMs.toFixed(2),row.medianMs.toFixed(2),row.p95Ms.toFixed(2),
+      (row.wasmBytes/1048576).toFixed(1),row.matches?'Yes':'No'])tr.insertCell().textContent=value
+    get('status').textContent=report.cases.length<data.names.length?'Running '+data.names[report.cases.length]:'Finishing'
+  }
+  worker.postMessage(input)
+}
+get('stop').onclick=()=>finish('Stopped before completion')
+get('save').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+  a.download='emergens-device.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+</script>
+</html>

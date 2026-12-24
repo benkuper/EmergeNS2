@@ -36,6 +36,12 @@ Run `python3 scripts/reproduce-path.py` from the root. This second implementatio
 | Domain definitions | Denis Kuperberg | Reviewed commit, date, accepted definitions and exceptions | Pending |
 | Independent path reproduction | Denis Kuperberg, subject to independence confirmation | Implementation, environment, paths, actions, residuals and tolerances | Pending |
 
+## Low-memory device review
+
+Extract `review.zip` from the preview release. Open `device-review.html` in the browser on the physical test device. No compiler, server or internet connection is needed. Enter the device model and installed memory if known. Close unrelated tabs, keep the page foregrounded and choose **Run tests**. Save the JSON report and record whether the device stayed responsive. If the run stops, keep the partial report. Include the release tag and browser version with the review. The file sends no data anywhere. Chromium and Firefox were tested with Playwright offline mode. WebKit passed with HTTP requests blocked. Playwright’s WebKit offline emulation also blocked local file or worker loading on the Windows test host. If local workers are disabled, try a browser that permits them.
+
+The report includes the Wasm digest, input digests, event counts, sample sizes, timing summaries, allocated Wasm memory after each case and maximum endpoint error against native reference results. A match requires the same digest, event count, sample dimensions and endpoint differences below 1e-8. Browser-reported device memory is approximate. Neither that value nor the Wasm allocation measures process peak memory. A successful desktop test of the file does not establish a low-memory result.
+
 ## Contributor review
 
 Use the [file format walkthrough](../extensions.md#build-a-file-format) from a clean checkout. A new contributor should record their experience independently of the implementation team.

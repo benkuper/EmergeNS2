@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { zipSync, unzipSync } from 'fflate'
 import assert from 'node:assert/strict'
+import { deviceReview } from './device-review.mjs'
 
 const pnpm = process.env.npm_execpath
 assert(pnpm, 'Run pnpm package:preview from the repository root')
@@ -137,6 +138,8 @@ execFileSync(
 )
 record('example.zip')
 archive('review.zip', {
+  'device-review.html': deviceReview(),
+  'THIRD_PARTY.txt': notice,
   ...contents('docs', '.'),
   ...contents('fixtures', '.'),
   ...Object.fromEntries(

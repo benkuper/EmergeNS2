@@ -58,7 +58,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-36 | Passed | Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and original residuals. [Limits](docs/analysis.md). |
 | EN-37 | Passed | [Escape study](docs/analysis.md) streams cumulative histograms. Reordered trial ranges, censoring, endpoint bins and cancellation tested. |
 | EN-38 | Open | Rust and Python agree on action for nine combinations of mesh and initial path. [Independent reviewer reproduction](docs/review/README.md) pending. |
-| EN-39 | Open | 27 browser workflows passed with the lab. [Database failure drill](docs/lab.md#failure-and-recovery-drill) covers interrupted writes, replay and expiry. [Remaining checks](docs/support.md). |
+| EN-39 | Open | [Provider checks](docs/lab.md#provider-comparison), [failed publication](docs/lab.md#failure-and-recovery-drill) and browser quota tests. Awaiting [physical device evidence](docs/review/README.md#low-memory-device-review) and review. |
 | EN-40 | Open | [SDK walkthrough](docs/extensions.md) tested with a custom CSV package in QuickJS. New contributor checks on both deployments and v1 approval remain open. |
 
 </details>
