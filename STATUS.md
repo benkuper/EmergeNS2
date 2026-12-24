@@ -38,7 +38,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-16 | Passed | Selected CSV columns are chunked with units and trace revision. Portable fixture compares exact values. |
 | EN-17 | Passed | SDK pack and inspect, grant review, disable, offline installation and safe mode tested. |
 | EN-18 | Passed | Feed expression compiler and standard pulse equivalence tested. Unknown physics refused. |
-| EN-19 | Passed | Offline Chromium workflow passed. Installation and reproduction guide in docs/extensions.md. Preview only. |
+| EN-19 | Passed | [Preview downloads](README.md#build-preview-downloads) exercised from ZIP at the domain root and /EmergeNS2/ in Chromium. Offline package workflow passed. |
 | EN-20 | Passed | Seeded noise passed 2048-seed mean and variance bands. See docs/dynamics.md. |
 | EN-21 | Passed | SSA ensembles, pending-event restart and zero-event tests passed. |
 | EN-22 | Passed | Initial-condition series, phase canvas and aligned endpoint table tested in Chromium. |

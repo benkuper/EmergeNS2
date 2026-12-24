@@ -73,7 +73,7 @@
   },
   "EN-19": {
     "done": true,
-    "note": "Offline Chromium workflow passed. Installation and reproduction guide in docs/extensions.md. Preview only."
+    "note": "[Preview downloads](README.md#build-preview-downloads) exercised from ZIP at the domain root and /EmergeNS2/ in Chromium. Offline package workflow passed."
   },
   "EN-20": {
     "done": true,
