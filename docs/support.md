@@ -13,7 +13,7 @@ The static site and optional lab use the same Rust engine. All functionality is 
 | Steady states | Projected Newton and Schur stability, operator msolve | science.rs, research.test.ts, test_provider.py | Polynomial adapter handles 1–8 dynamic variables and conserved totals. |
 | Advanced studies | Censored escape trials and fixed-time scalar and coupled paths with durable lab jobs | science.rs, coupled_path.rs, review/reference.json | Vector path limit is eight dynamic species. Independent reproduction pending. |
 | Extensibility | Selection scripts, TSV, observer, feed expressions, isolated statistics | demo.spec.ts, offline.spec.ts, abi.test.ts, sdk.test.ts | Single installed package, restricted form and output types. No marketplace or public trust review. |
-| Automation | Shared CLI, Wasm, PostgreSQL jobs, polling and SSE | core.test.ts, research.test.ts, lab.spec.ts, check-providers.mjs, services/api/src/tests.rs | Approved operators run native solvers separately. No public hosting. |
+| Automation | Shared CLI, Wasm, PostgreSQL jobs, polling and SSE | core.test.ts, research.test.ts, lab.spec.ts, check-providers.mjs, services/api/src/tests.rs | Run native solvers offline or enable the network-disabled lab worker. No public hosting. |
 
 ## Wire compatibility
 

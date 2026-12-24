@@ -52,9 +52,19 @@ async fn durable_lab() {
     let db = api::database().await;
     let lab = Lab {
         db: db.clone(),
+        native_solvers: false,
         users: HashMap::from([("alice".into(), "a".into()), ("bob".into(), "b".into())]),
     };
     let s = include_str!("../../../fixtures/decay.json");
+    let solver: Value =
+        serde_json::from_str(include_str!("../../../fixtures/polynomial-request.json")).unwrap();
+    let payload = json!({"solver":solver}).to_string();
+    assert_eq!(
+        call(&lab, "alice", "POST", "", "disabled-solver", &payload)
+            .await
+            .0,
+        503
+    );
     let key = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

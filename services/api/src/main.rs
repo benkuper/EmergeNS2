@@ -13,6 +13,7 @@ use std::convert::Infallible;
 struct Lab {
     db: PgPool,
     users: HashMap<String, String>,
+    native_solvers: bool,
 }
 type Response<T> = Result<T, StatusCode>;
 fn auth<'a>(lab: &'a Lab, h: &HeaderMap) -> Response<&'a str> {
@@ -26,10 +27,13 @@ fn auth<'a>(lab: &'a Lab, h: &HeaderMap) -> Response<&'a str> {
 fn unavailable(_: sqlx::Error) -> StatusCode {
     StatusCode::SERVICE_UNAVAILABLE
 }
-async fn capabilities() -> Json<Value> {
-    Json(
-        json!({"protocolMajor":1,"methods":["euler","noise","ssa"],"providerId":"lab","retentionHours":24,"maxActive":2,"maxWallSeconds":120,"durable":true,"maxBatch":4,"studies":["escape","path","steady","cores"],"maxEscapeTrials":2048}),
-    )
+async fn capabilities(State(lab): State<Lab>) -> Json<Value> {
+    let mut capabilities = json!({"protocolMajor":1,"methods":["euler","noise","ssa"],"providerId":"lab","retentionHours":24,"maxActive":2,"maxWallSeconds":120,"durable":true,"maxBatch":4,"studies":["escape","path","steady","cores"],"maxEscapeTrials":2048});
+    if lab.native_solvers {
+        capabilities["nativeSolvers"] =
+            json!(["discover", "pac", "multi-pac", "cac", "polynomial"]);
+    }
+    Json(capabilities)
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(untagged)]
@@ -37,6 +41,7 @@ enum Submission {
     One(model::RunSpec),
     Batch(Vec<model::RunSpec>),
     Study(api::study::Study),
+    Native(api::native::Native),
 }
 async fn submit(
     State(lab): State<Lab>,
@@ -49,19 +54,26 @@ async fn submit(
         .and_then(|v| v.to_str().ok())
         .filter(|s| !s.is_empty() && s.len() <= 128)
         .ok_or(StatusCode::BAD_REQUEST)?;
-    let specs = match &input {
+    let specs: &[model::RunSpec] = match &input {
         Submission::One(s) => std::slice::from_ref(s),
-        Submission::Batch(v) => v.as_slice(),
+        Submission::Batch(v) if (1..=4).contains(&v.len()) => v.as_slice(),
+        Submission::Batch(_) => return Err(StatusCode::UNPROCESSABLE_ENTITY),
         Submission::Study(study) => {
             study
                 .validate()
                 .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
             std::slice::from_ref(&study.spec)
         }
+        Submission::Native(native) => {
+            if !lab.native_solvers {
+                return Err(StatusCode::SERVICE_UNAVAILABLE);
+            }
+            native
+                .validate()
+                .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+            &[]
+        }
     };
-    if specs.is_empty() || specs.len() > 4 {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
     let mut work = 0.;
     let mut cells = 0.;
     for spec in specs {
@@ -123,7 +135,7 @@ async fn status(
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Response<Json<Value>> {
-    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'partial',CASE WHEN state='running' THEN partial END,'reason',reason,'created',created,'expires',expires,'method',coalesce(spec->>'method',spec#>>'{request,kind}','batch'),'chunk',CASE WHEN spec ? 'request' THEN 'evidence' ELSE 'samples' END,'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE owner=$1 AND id=$2 AND expires>now()")
+    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'partial',CASE WHEN state='running' THEN partial END,'reason',reason,'created',created,'expires',expires,'method',coalesce(spec->>'method',spec#>>'{request,kind}',spec#>>'{solver,kind}','batch'),'chunk',CASE WHEN spec ? 'request' OR spec ? 'solver' THEN 'evidence' ELSE 'samples' END,'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE owner=$1 AND id=$2 AND expires>now()")
  .bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 async fn result(
@@ -141,7 +153,7 @@ async fn chunk(
     if part != "samples" && part != "evidence" {
         return Err(StatusCode::NOT_FOUND);
     }
-    let bytes: Vec<u8> = sqlx::query_scalar("SELECT artifact FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed' AND (spec ? 'request')=$3").bind(auth(&lab,&h)?).bind(id).bind(part=="evidence").fetch_optional(&lab.db).await.map_err(unavailable)?.ok_or(StatusCode::NOT_FOUND)?;
+    let bytes: Vec<u8> = sqlx::query_scalar("SELECT artifact FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed' AND (spec ? 'request' OR spec ? 'solver')=$3").bind(auth(&lab,&h)?).bind(id).bind(part=="evidence").fetch_optional(&lab.db).await.map_err(unavailable)?.ok_or(StatusCode::NOT_FOUND)?;
     Ok((
         [(
             "Content-Type",
@@ -261,7 +273,11 @@ async fn main() {
     let bind = std::env::var("LAB_BIND").unwrap_or("127.0.0.1:7300".into());
     axum::serve(
         tokio::net::TcpListener::bind(bind).await.unwrap(),
-        app(Lab { db, users }),
+        app(Lab {
+            db,
+            users,
+            native_solvers: std::env::var("LAB_NATIVE_SOLVERS").as_deref() == Ok("1"),
+        }),
     )
     .await
     .unwrap()

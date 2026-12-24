@@ -32,6 +32,27 @@ The escape worker runs up to 2,048 trials in bounded groups. It uses global tria
 
 The same job protocol accepts `path`, `steady` and `cores` with the parameters and model limits in [Analysis](analysis.md). A path job accepts a scalar endpoint for one species or a vector for a coupled path. Escape jobs disallow equilibrium stopping and enforce server work limits. Native Z3 and msolve remain separate operator commands. Results include the recipe, numerical evidence, engine, provider and digest. Download the exact result bytes at `/chunks/evidence` and verify their SHA-256 using the job status. Study submissions use the same ownership, retries, cancellation and retention as runs. The current workbench offers these research tools locally. Durable research is available through the lab API.
 
+## Queued native solver jobs
+
+Enable the optional Z3 and msolve worker in the Linux Compose deployment.
+
+```sh
+docker compose -f compose.yaml -f compose.solvers.yaml up --build -d
+```
+
+Look for `nativeSolvers` in the capabilities response. Wrap any [operator solver recipe](analysis.md#native-solver-profile) in a JSON object under the `solver` key, then submit it with the same authorization and idempotency key as a simulation. Use exact decimal strings for concentrations, source and sink values, and rate constants that need more precision than double-precision JSON numbers.
+
+```sh
+node --input-type=module -e 'import {readFileSync} from "node:fs"; console.log(JSON.stringify({solver:JSON.parse(readFileSync("fixtures/discover-request.json","utf8"))}))' > solver-job.json
+curl --fail-with-body http://127.0.0.1:8080/api/v1/jobs \
+  -H "Authorization: Bearer $LAB_TEST_TOKEN" -H "Idempotency-Key: pac-example-1" \
+  -H "Content-Type: application/json" --data-binary @solver-job.json
+```
+
+The runner sends the recipe through a Unix socket to a separate container with no network. The solver container receives no lab token or database connection string. It has a read-only root filesystem, a temporary working directory, process and memory limits, and a per-request deadline. Each result includes the solver's bounded answer, package versions and the submitted recipe. Download the original bytes at `/chunks/evidence` to verify the job checksum. A job may complete with an `unknown` or `unsupported` answer. A transport failure leaves the job failed with an actionable reason. Cancellation immediately prevents publication. A solver already working can run to its bounded deadline.
+
+The base Compose deployment and legacy installations can continue without the solver profile. Existing workbench research controls run locally. Send a reviewed solver recipe explicitly through the lab API to use the queue.
+
 ## Provider comparison
 
 With a disposable lab, set `LAB_TEST_URL` to its origin, supply `LAB_TEST_TOKEN`, build the Wasm engine and run `node scripts/check-providers.mjs`. The CI Compose job does this on a clean installation. The script sends a truncated document before submitting a four-run batch twice with the same key. It checks the original input digest, engine version, sample grid, RNG and termination against the native CLI and browser Wasm. It compares all concentrations with tolerance 1e-10 × (1 + |value|), verifies SSA channel order and event times to 1e-10 s, checks every binary sample and the checksum, and deletes the test job. The fixtures cover Euler, environmental noise, direct SSA and unequal-volume diffusion.
@@ -44,7 +65,7 @@ During an outage restore database capacity and health first. Compose restarts fa
 
 ## Upgrade or roll back the lab
 
-Drain active jobs if practical and back up the dedicated PostgreSQL database before upgrading. Keep the prior image, static ZIP and environment settings. Stop API and runner together, rebuild the lab from the desired tag, and start both with the matching static build. Startup applies additive changes to the job and event tables. A simulation already stored by the earlier preview can still be read. An older runner cannot execute a study job. Before rollback, finish or cancel queued and running studies with the current API. Keep the backup when study evidence must remain available. Once the service starts, run the provider comparison with a disposable identity and resume one known job with its original identity.
+Drain active jobs if practical and back up the dedicated PostgreSQL database before upgrading. Keep the prior image, static ZIP and environment settings. Stop API and runner together, rebuild the lab from the desired tag, and start both with the matching static build. Startup applies additive changes to the job and event tables. A simulation already stored by the earlier preview can still be read. An older runner cannot execute a study job. Before rollback, finish or cancel queued and running studies and native solver jobs with the current API. Keep the backup when study evidence must remain available. Once the service starts, run the provider comparison with a disposable identity and resume one known job with its original identity.
 
 ## Approved statistics
 

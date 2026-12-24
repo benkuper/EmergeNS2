@@ -1,3 +1,4 @@
+pub mod native;
 pub mod study;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -39,6 +40,9 @@ pub async fn perform(
     attempt: i32,
     value: Value,
 ) -> Result<bool, sqlx::Error> {
+    if value.get("solver").is_some() {
+        return native::perform(pool, id, attempt, value).await;
+    }
     if value.get("request").is_some() {
         return study::perform(pool, id, attempt, value).await;
     }

@@ -133,7 +133,7 @@
   },
   "EN-34": {
     "done": true,
-    "note": "Real Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, CAC, partial results and timeout handling. [Example](fixtures/discover-request.json)."
+    "note": "Real Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, CAC, partial results and timeout handling. Optional lab jobs use a network-disabled worker. [Example](fixtures/discover-request.json)."
   },
   "EN-35": {
     "done": true,
@@ -141,7 +141,7 @@
   },
   "EN-36": {
     "done": true,
-    "note": "Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and original residuals. [Limits](docs/analysis.md)."
+    "note": "Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and residuals. Queued lab jobs preserve explicit decimal strings. [Limits](docs/analysis.md)."
   },
   "EN-37": {
     "done": true,
