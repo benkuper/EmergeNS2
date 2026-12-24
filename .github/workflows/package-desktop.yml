@@ -70,6 +70,7 @@ jobs:
           targets: ${{ fromJSON('{"windows-x64":"wasm32-unknown-unknown,x86_64-pc-windows-msvc","linux-x64":"wasm32-unknown-unknown,x86_64-unknown-linux-gnu","macos-universal":"wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin"}')[inputs.platform] }}
       - uses: Swatinem/rust-cache@v2
         with:
+          cache-on-failure: ${{ runner.os == 'macOS' }}
           workspaces: |
             . -> target
             apps/desktop/src-tauri -> ../../../target/desktop/rust
@@ -108,7 +109,7 @@ jobs:
           hdiutil attach target/desktop/downloads/EmergeNS2-macOS-Universal.dmg -mountpoint "$mount" -nobrowse
           trap 'hdiutil detach "$mount"' EXIT
           executable="$mount/EmergeNS2.app/Contents/MacOS/emergens2"
-          lipo -verify_arch x86_64 arm64 "$executable"
+          lipo "$executable" -verify_arch x86_64 arm64
           node scripts/check-desktop.mjs "$executable"
       - if: runner.os == 'Linux'
         name: Verify the AppImage and extracted Linux bundle
