@@ -61,26 +61,66 @@ export function apply(model: Model, p: Proposal, grants: string[]) {
   }
   for (const op of p.ops) model.species.find((s) => s.id === op.speciesId)!.initial = op.value
 }
+type ReversibleEdit = { undo: () => void; redo: () => void }
+type EditDirection = 'undo' | 'redo'
+type SnapshotEdit = { snapshot: RunSpec; onRestore?: (direction: EditDirection) => void }
+type JournalEntry = SnapshotEdit | ReversibleEdit
+
 export class Journal {
-  history: RunSpec[] = []
-  constructor(public spec = structuredClone(example)) {
+  history: JournalEntry[] = []
+  private future: JournalEntry[] = []
+  constructor(
+    public spec = structuredClone(example),
+    private restoreSnapshot?: (snapshot: RunSpec, restored: RunSpec) => void,
+  ) {
     validate(spec)
   }
-  edit(change: (draft: RunSpec) => void) {
+  get canRedo() {
+    return this.future.length > 0
+  }
+  private record(entry: JournalEntry) {
+    this.history.push(entry)
+    if (this.history.length > 100) this.history.shift()
+    this.future = []
+  }
+  edit(
+    change: (draft: RunSpec) => void,
+    continuation?: RunSpec,
+    onRestore?: SnapshotEdit['onRestore'],
+  ) {
     const draft = structuredClone(this.spec)
     change(draft)
     draft.model.revision = this.spec.model.revision + 1
     validate(draft)
-    this.history.push(this.spec)
-    if (this.history.length > 100) this.history.shift()
+    if (continuation !== this.spec || this.canRedo) this.record({ snapshot: this.spec, onRestore })
     return (this.spec = draft)
   }
+  perform(action: ReversibleEdit) {
+    action.redo()
+    this.record(action)
+  }
   undo() {
-    const old = this.history.pop()
-    if (!old) throw Error('Nothing to undo')
-    const next = structuredClone(old)
-    next.model.revision = this.spec.model.revision + 1
-    return (this.spec = next)
+    return this.restore(this.history, this.future, 'undo')
+  }
+  redo() {
+    return this.restore(this.future, this.history, 'redo')
+  }
+  private restore(from: JournalEntry[], to: JournalEntry[], direction: EditDirection) {
+    const entry = from.at(-1)
+    if (!entry) throw Error('Nothing to ' + direction)
+    if ('snapshot' in entry) {
+      const previous = this.spec
+      this.spec = structuredClone(entry.snapshot)
+      this.spec.model.revision = previous.model.revision + 1
+      this.restoreSnapshot?.(entry.snapshot, this.spec)
+      entry.onRestore?.(direction)
+      to.push({ snapshot: previous, onRestore: entry.onRestore })
+    } else {
+      entry[direction]()
+      to.push(entry)
+    }
+    from.pop()
+    return this.spec
   }
 }
 export function projection(m: Model) {

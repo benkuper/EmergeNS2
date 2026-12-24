@@ -7,7 +7,7 @@
     "generate": "node scripts/contracts.mjs",
     "wasm": "node scripts/wasm.mjs",
     "build": "pnpm wasm && pnpm --dir apps/web build",
-    "dev": "pnpm --dir apps/web dev",
+    "dev": "pnpm install --frozen-lockfile && node apps/web/dev.mjs",
     "check": "pnpm --dir apps/web check",
     "test": "node --test design-kit/check.mjs && vitest run",
     "e2e": "playwright test",

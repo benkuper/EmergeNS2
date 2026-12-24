@@ -24,6 +24,11 @@ fn cores_and_activity() {
         assert_eq!(c["kinetic"]["margin"], 1.6);
         assert_eq!(c["activity"][0][1], 1.6)
     }
+    let recorded = analysis::recorded_cores(&s, &[0., 0.1], &[vec![20., 1.]]).unwrap();
+    assert_eq!(
+        recorded["cores"][0]["activity"],
+        json!([[0., -20.], [0.1, 0.9]])
+    );
 }
 #[test]
 fn roots_and_conservation() {

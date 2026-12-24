@@ -30,8 +30,6 @@ test('offline install, reopen, archive and missing extension', async ({ page, br
     await page.goto('http://127.0.0.1:' + address.port + source.pathname)
 
     await expect(page.getByText('Saved locally')).toBeVisible()
-    await click('Make available offline')
-    await expect(page.getByText('Offline ready')).toBeVisible()
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
   } finally {
     server.closeAllConnections()
@@ -39,7 +37,7 @@ test('offline install, reopen, archive and missing extension', async ({ page, br
   }
   await page.reload()
   await expect(page.getByText('Saved locally')).toBeVisible()
-  await click('Extensions')
+  await page.getByRole('tab', { name: 'Extensions', exact: true }).click()
   await page.locator('input[accept=".zip"]').setInputFiles(path)
   await click('Approve and install')
   await expect(page.getByText('Disable installed package')).toBeVisible()
@@ -53,12 +51,14 @@ test('offline install, reopen, archive and missing extension', async ({ page, br
   await fresh.goto(source.href)
   await expect(fresh.getByText('Saved locally')).toBeVisible()
   await fresh.locator('input[accept*="emergens"]').setInputFiles(file)
-  await expect(fresh.getByRole('alert')).toContainText('Missing extension')
-  await fresh.getByRole('button', { name: 'Results', exact: true }).click()
+  await expect(fresh.getByRole('alert', { name: 'Workbench message' })).toContainText(
+    'Missing extension',
+  )
+  await fresh.getByRole('tab', { name: 'Results', exact: true }).click()
   await expect(fresh.locator('.uplot')).toBeVisible()
   await fresh.close()
   await page.goto(page.url() + '?safe')
   await expect(page.getByText('Saved locally')).toBeVisible()
-  await click('Extensions')
+  await page.getByRole('tab', { name: 'Extensions', exact: true }).click()
   await expect(page.getByText(/Safe mode/)).toBeVisible()
 })

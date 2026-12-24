@@ -17,7 +17,7 @@ function advance() {
       self.postMessage({ result: JSON.parse(result) })
     } else {
       if (start - last > 60) {
-        self.postMessage({ progress })
+        self.postMessage({ progress, sample: JSON.parse(run.sample()) })
         last = start
       }
       setTimeout(advance, 0)
@@ -33,6 +33,8 @@ self.onmessage = async ({ data }) => {
       run = data.checkpoint
         ? Simulation.restore(data.checkpoint)
         : new Simulation(JSON.stringify(data.spec))
+      const sample = JSON.parse(run.sample())
+      self.postMessage({ progress: sample.time / data.spec.duration, sample })
       advance()
     } else if (data.pause) {
       paused = true

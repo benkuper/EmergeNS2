@@ -18,7 +18,7 @@
     const maxX = Math.max(...r.values[x]) || 1,
       maxY = Math.max(...r.values[y]) || 1
     ctx.beginPath()
-    ctx.strokeStyle = '#067f72'
+    ctx.strokeStyle = '#76ddc4'
     ctx.lineWidth = 2
     r.values[x].forEach((a, i) => ctx.lineTo(12 + (476 * a) / maxX, 248 - (236 * r.values[y][i]) / maxY))
     ctx.stroke()

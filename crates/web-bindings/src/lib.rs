@@ -6,6 +6,13 @@ pub fn analyze(spec: &str, request: &str) -> Result<String, String> {
     Ok(analysis::analyze(&s, &p)?.to_string())
 }
 #[wasm_bindgen]
+pub fn recorded_cores(spec: &str, samples: &str) -> Result<String, String> {
+    let spec = serde_json::from_str(spec).map_err(|e| e.to_string())?;
+    let (times, values): (Vec<f64>, Vec<Vec<f64>>) =
+        serde_json::from_str(samples).map_err(|e| e.to_string())?;
+    Ok(analysis::recorded_cores(&spec, &times, &values)?.to_string())
+}
+#[wasm_bindgen]
 pub struct Simulation(engine::Run);
 #[wasm_bindgen]
 impl Simulation {
@@ -25,5 +32,10 @@ impl Simulation {
     }
     pub fn result(&self) -> String {
         serde_json::to_string(&self.0.out).unwrap()
+    }
+    pub fn sample(&self) -> String {
+        let out = &self.0.out;
+        let values: Vec<_> = out.values.iter().map(|column| column.last()).collect();
+        serde_json::json!({ "time": out.t.last(), "values": values }).to_string()
     }
 }

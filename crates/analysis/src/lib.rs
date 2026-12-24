@@ -20,10 +20,29 @@ pub fn analyze_with_progress(
     }
     let evidence = match request["kind"].as_str() {
         Some("steady") => steady::search(s, &channels)?,
-        Some("cores") => cores::search(s)?,
+        Some("cores") => cores::search(s, None)?,
         Some("escape") => studies::escape(s, request, progress)?,
         Some("path") => studies::path(s, &channels, request)?,
         _ => return Err("Unknown analysis".into()),
     };
     Ok(json!({"spec":s,"request":request,"version":"preview.1","evidence":evidence}))
+}
+
+pub fn recorded_cores(s: &RunSpec, times: &[f64], values: &[Vec<f64>]) -> Result<Value, String> {
+    s.compile()?;
+    if !s.model.exchanges.is_empty() {
+        return Err("RAC activity requires a single patch run".into());
+    }
+    if times.is_empty()
+        || times.len() > 10_000
+        || times.iter().any(|t| !t.is_finite() || *t < 0.)
+        || times.windows(2).any(|pair| pair[0] >= pair[1])
+        || values.len() != s.model.species.len()
+        || values.iter().any(|column| {
+            column.len() != times.len() || column.iter().any(|x| !x.is_finite() || *x < 0.)
+        })
+    {
+        return Err("Invalid recorded samples".into());
+    }
+    cores::search(s, Some((times, values)))
 }

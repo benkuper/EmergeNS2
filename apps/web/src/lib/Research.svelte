@@ -131,7 +131,7 @@
           <svg viewBox="0 0 400 100" role="img" aria-label="Core activity"
             ><polyline
               fill="none"
-              stroke="#067f72"
+              stroke="var(--accent)"
               stroke-width="2"
               points={line(c.activity.map((a: number[]) => a[1]))}
             /></svg
@@ -153,7 +153,7 @@
         )}
       </p>
       <svg viewBox="0 0 400 100" role="img" aria-label="Candidate path"
-        ><polyline fill="none" stroke="#067f72" stroke-width="2" points={line(evidence.path)} /></svg
+        ><polyline fill="none" stroke="var(--accent)" stroke-width="2" points={line(evidence.path)} /></svg
       >
     {/if}
     <button onclick={() => download('evidence.json', JSON.stringify(report, null, 2))}

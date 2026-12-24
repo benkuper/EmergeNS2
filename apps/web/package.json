@@ -16,8 +16,9 @@
     "vite": "^7"
   },
   "dependencies": {
-    "uplot": "^1.6",
+    "@lucide/svelte": "^0.577.0",
     "cytoscape": "^3",
-    "@lucide/svelte": "^0.577.0"
+    "dockview": "^8.11.1",
+    "uplot": "^1.6"
   }
 }

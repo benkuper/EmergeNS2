@@ -10,14 +10,23 @@ Development preview. Scientific conventions and release evidence require review.
 
 ## Build and run
 
-Use Node 22.14+ and pnpm 10.34.10, Rust 1.95 and a native linker.
+Use Node 22.14+, pnpm 10.34.10, Rust 1.95 via rustup, and a native linker.
+
+Run the web app locally from the repository root, including on a fresh checkout.
+
+```sh
+pnpm dev --watch
+```
+
+The command installs workspace dependencies, prepares the Rust Wasm target and bindings tool if needed, and starts Vite. Open the URL it prints. Vite applies frontend edits as you save. `--watch` also rebuilds Wasm when its Rust sources or build inputs change and reloads the browser after a successful build. Use `pnpm dev` for a single Wasm build at startup.
+
+To produce the static build separately, run these commands.
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.114 --locked
 pnpm install --frozen-lockfile
 pnpm build
-pnpm dev
 ```
 
 Serve `apps/web/build` as static files with directory indexes and the Wasm MIME type. For subdirectories set BASE_PATH to e.g. `/lab` during build and preview. Run the CLI with `cargo run -p cli < fixtures/decay.json` in a POSIX shell. On Windows pipe the UTF-8 bytes with Node or use cmd input redirection.

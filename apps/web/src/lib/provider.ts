@@ -1,8 +1,9 @@
 import type { RunSpec, ResultManifest } from '@core/contracts/types'
 import { estimate, validate } from '@core/workbench'
+export type ConcentrationSample = { time: number; values: number[] }
 export function start(
   spec: RunSpec,
-  progress: (value: number) => void,
+  progress: (value: number, sample?: ConcentrationSample) => void,
   save?: (text: string) => void,
   checkpoint?: string,
 ) {
@@ -18,7 +19,7 @@ export function start(
       if (data.error) reject(Error(data.error))
       else if (data.result) resolve(data.result)
       else if (data.checkpoint) save?.(data.checkpoint)
-      else progress(data.progress)
+      else progress(data.progress, data.sample)
     }
     worker.onerror = (e) => reject(Error(e.message || 'Engine unavailable'))
     worker.postMessage({ spec, checkpoint })

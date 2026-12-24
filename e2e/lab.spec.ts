@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
+test.skip(!process.env.LAB_TEST_TOKEN, 'Live lab only')
+
 test('private lab reconnect and deletion', async ({ page }) => {
-  test.skip(!process.env.LAB_TEST_TOKEN, 'Live lab only')
   await page.route('**/deployment.json', (r) => r.fulfill({ json: { apiBase: '/api/v1' } }))
   let posts = 0
   await page.route('**/api/v1/**', async (route) => {
@@ -16,7 +17,7 @@ test('private lab reconnect and deletion', async ({ page }) => {
   await page.getByLabel('Include a second initial condition').check()
   expect(posts).toBe(0)
   await page.getByLabel('Lab token').fill(process.env.LAB_TEST_TOKEN!)
-  await page.getByText('Submit approved inputs').click()
+  await page.getByRole('button', { name: 'Submit approved inputs' }).click()
   await expect(page.getByText('Reconnect')).toBeVisible()
   await page.reload()
   await page.getByLabel('Run location').selectOption({ label: 'Lab server' })

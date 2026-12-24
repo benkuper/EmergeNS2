@@ -54,6 +54,9 @@ importers:
       cytoscape:
         specifier: ^3
         version: 3.35.1
+      dockview:
+        specifier: ^8.11.1
+        version: 8.11.1
       uplot:
         specifier: ^1.6
         version: 1.6.32
@@ -590,6 +593,12 @@ packages:
   devalue@6.0.4:
     resolution: {integrity: sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==}
     engines: {node: '>=18'}
+
+  dockview-core@8.11.1:
+    resolution: {integrity: sha512-i/SeMMke/i08MdFO9DvQNR06dZNGBIzP/V3oKw8lhxaZDltjUkv97ch6RKSmMbIb54X4Dr3Edotcc+p+nUwfZw==}
+
+  dockview@8.11.1:
+    resolution: {integrity: sha512-a5taS1AWXiyuqMzrzwouwW3nn6GIxUjnfNGKm2YLhQ+t+3k6Zb0S1lnEngwfWYX2wwctI5z0FT77/YxyuCArGA==}
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -1282,6 +1291,12 @@ snapshots:
   devalue@5.9.4: {}
 
   devalue@6.0.4: {}
+
+  dockview-core@8.11.1: {}
+
+  dockview@8.11.1:
+    dependencies:
+      dockview-core: 8.11.1
 
   es-module-lexer@2.3.2: {}
 

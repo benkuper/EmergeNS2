@@ -3,7 +3,8 @@ use serde_json::{Value, json};
 fn members(mask: u32, n: usize) -> Vec<usize> {
     (0..n).filter(|i| mask & (1 << i) != 0).collect()
 }
-pub fn search(s: &RunSpec) -> Result<Value, String> {
+type Samples<'a> = (&'a [f64], &'a [Vec<f64>]);
+pub fn search(s: &RunSpec, recorded: Option<Samples<'_>>) -> Result<Value, String> {
     let m = &s.model;
     let n = m.species.len();
     let r = m.reactions.len();
@@ -28,11 +29,15 @@ pub fn search(s: &RunSpec) -> Result<Value, String> {
     let mut supports: Vec<(u32, u32)> = vec![];
     let mut found = vec![];
     let mut tested = 0;
-    let run = if s.duration / s.step <= 500000. {
+    let run = if recorded.is_none() && s.duration / s.step <= 500000. {
         engine::simulate(s.clone(), "analysis").ok()
     } else {
         None
     };
+    let samples = recorded.or_else(|| {
+        run.as_ref()
+            .map(|out| (out.t.as_slice(), out.values.as_slice()))
+    });
     'budget: for size in 2..=8 {
         for em in 1u32..1 << n {
             let e = members(em, n);
@@ -121,13 +126,18 @@ pub fn search(s: &RunSpec) -> Result<Value, String> {
                             break;
                         }
                     }
-                    let activity = run.as_ref().map(|out| {
-                        out.t
+                    let activity = samples.map(|(times, values)| {
+                        let stride = if recorded.is_some() {
+                            1
+                        } else {
+                            times.len().div_ceil(256)
+                        };
+                        times
                             .iter()
                             .enumerate()
-                            .step_by(out.t.len().div_ceil(256))
+                            .step_by(stride)
                             .map(|(k, &t)| {
-                                let x: Vec<_> = out.values.iter().map(|col| col[k]).collect();
+                                let x: Vec<_> = values.iter().map(|col| col[k]).collect();
                                 [t, score(&kinetic(&x))]
                             })
                             .collect::<Vec<_>>()

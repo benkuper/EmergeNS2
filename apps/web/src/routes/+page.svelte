@@ -42,7 +42,7 @@
     >
       <defs
         ><pattern id="dots" x="0" y="0" width="17" height="17" patternUnits="userSpaceOnUse"
-          ><circle cx="2" cy="2" r="1.2" fill="#326072" /></pattern
+          ><circle cx="2" cy="2" r="1.2" fill="#344252" /></pattern
         ></defs
       >
       <rect width="450" height="330" fill="url(#dots)" />
@@ -52,7 +52,7 @@
           cx="25"
           cy={y}
           r="10"
-          stroke="#102e3e"
+          stroke="#181d26"
           stroke-width="4"
           fill={y === 35 ? '#61ddc4' : '#ffac72'}
         />{/each}
@@ -92,8 +92,8 @@
       <summary>Keep a copy</summary>
       <p>
         Save JSON keeps model settings. Archive adds samples and extension locks. Browser storage can be
-        evicted. Download an archive before clearing site data. Use Make available offline while
-        connected to cache the application.
+        evicted. Download an archive before clearing site data. The workbench caches the application
+        during a connected visit so it can reopen offline.
       </p>
     </details>
     <details>
@@ -117,18 +117,18 @@
 <style>
   :global(body) {
     margin: 0;
-    background: #f4f7f8;
+    background: #101319;
+    color-scheme: dark;
   }
   main {
-    color: #133140;
+    color: #e5ebf4;
     font:
       16px/1.6 system-ui,
       sans-serif;
   }
   header,
   .hero {
-    background: #102e3e;
-    color: white;
+    background: #181d26;
     padding: 25px max(6vw, (100vw - 1140px)/2);
     display: flex;
     align-items: center;
@@ -138,7 +138,7 @@
     font-weight: 750;
     font-size: 23px;
     letter-spacing: -0.7px;
-    border-bottom: 1px solid #264958;
+    border-bottom: 1px solid #2b3543;
   }
   header :global(svg) {
     color: #5ce0c4;
@@ -178,7 +178,7 @@
     font-size: 21px;
   }
   p {
-    color: #526976;
+    color: #a0afbf;
   }
   .hero p {
     font-size: 20px;
@@ -200,7 +200,8 @@
     padding: 14px 22px;
     text-decoration: none;
     color: #103743;
-    border-radius: 8px;
+    border-radius: 5px;
+    transition: background-color 150ms;
     margin-top: 12px;
   }
   a:hover {
@@ -218,15 +219,15 @@
     margin-top: 26px;
   }
   article {
-    background: white;
-    border: 1px solid #dde5e9;
+    background: #1d232d;
+    border: 1px solid #2b3543;
     padding: 26px;
-    border-radius: 12px;
+    border-radius: 5px;
     display: flex;
     flex-direction: column;
   }
   button {
-    color: #006e65;
+    color: #76ddc4;
     background: transparent;
     padding: 0;
     margin-top: auto;
@@ -235,12 +236,17 @@
     text-decoration: underline;
   }
   details {
-    border-bottom: 1px solid #dde5e9;
+    border-bottom: 1px solid #2b3543;
     padding: 16px 0;
   }
   summary {
     font-weight: 650;
     cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    a {
+      transition-duration: 0s;
+    }
   }
   @media (max-width: 760px) {
     .hero > svg {
