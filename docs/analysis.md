@@ -1,0 +1,30 @@
+# Analysis and evidence · preview 1
+
+Scientific reviewer requested — Denis Kuperberg. No sign-off recorded.
+
+## Core search
+
+The reference is [Thermodynamic consistency of autocatalytic cycles](https://pmc.ncbi.nlm.nih.gov/articles/PMC12067211/) and [the authors’ definitions 1 and 4](https://perso.ens-lyon.fr/denis.kuperberg/papers/autocata.pdf). Each included reaction uses at least one internal species on either side. Require strictly positive S v in every internal row. Stoichiometry counts repeated IDs. Positive flux points from left to right. We restrict directions to nonzero rate constants and omit fixed species from internal sets.
+
+The local preview tries up to 200,000 signed integer flow vectors with absolute values 1 through 4. It visits smaller supports first and excludes supersets of a found support. It retains up to 32 candidates with at most four species and four reactions each. Minimality is relative to that search. Neither a missing candidate nor minimality in this grid proves a real-valued claim. A kinetic witness requires positive concentrations, actual forward minus reverse flow, and minimum internal production greater than 1e-9 µM/s. The initial state and 127 deterministic trials are examined. Activity uses the minimum production at up to 256 sampled times. Missing activity means the run failed or exceeded its budget. Arbitrary user rates may lack a thermodynamic realization.
+
+## Stability and studies
+
+Steady states use an orthonormal basis for the span of reaction vectors and external fluxes after fixing chemostats. Damped Newton uses a central-difference Jacobian, eight starting guesses projected into the initial compatibility class, up to 60 iterations and original residual below 1e-9 µM/s. Candidates within 1e-6 µM are merged. The leading real part of the projected spectrum determines stability, with a marginal band ±1e-7 /s. Schur basis columns span invariant subspaces and need not be individual eigenvectors. Sensitive classifications and multiple roots need review. The search cannot certify completeness.
+
+First escape counts a trial at its first recorded first-species level at or below the selected threshold, including time zero. Null denotes right censoring at the horizon. Each trial adds its zero-based index to the seed. [Path review and reference data](review/README.md) describe the separate one-dimensional action calculation.
+
+## Native solver profile
+
+Build with `docker build -t emergens-solvers services/solvers`. Pipe one request per process using `bash scripts/solver.sh < fixtures/polynomial-request.json`. This offline operator interface is separate from the durable simulation API. It does not accept a path, raw solver expression or executable from the requester. The wrapper limits CPU time, memory, process count and file size and uses an ephemeral working directory, read-only filesystem and no network.
+
+* **Z3** accepts kind pac, multi-pac or cac, spec, supports (each with species and reactions as ID arrays) and bound from 1 to 100. It checks supplied supports and shared witnesses. Use local search to discover supports. PAC bounds signed integer fluxes by absolute value. CAC bounds positive integer dynamic concentrations in µM and retains exact fixed levels. A returned witness is rechecked using fractions. Only explicit unsat proves infeasibility in that domain. Timeout, missing solver or inconclusive output yields unknown.
+* **msolve** accepts kind polynomial and a spec with one dynamic species, any fixed species, no grid and no scheduled feeds. The adapter parses decimal text or JSON numbers exactly, clears denominators and verifies each nonnegative interval midpoint with the original fluxes. Rejected or unrecognized intervals give no coverage guarantee. The browser uses f64 and cannot restore extra input digits. Supply original decimal strings to the operator provider to preserve them.
+
+CLI examples from a POSIX shell:
+
+```sh
+cargo run -p cli -- '{"kind":"steady"}' < fixtures/decay.json
+cargo run -p cli -- '{"kind":"cores"}' < fixtures/autocatalysis.json
+cargo run -p cli -- '{"kind":"escape","level":1,"trials":10}' < fixtures/decay.json
+```

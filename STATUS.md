@@ -9,14 +9,14 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | M2 · Static preview | ██████████ | 100% | 8 / 8 |
 | M3 · Research tools | ██████████ | 100% | 6 / 6 |
 | M4 · Lab deployment | ████████░░ | 83% | 5 / 6 |
-| M5 · Scientific parity | ░░░░░░░░░░ | 0% | 0 / 9 |
-| **Overall** | ███████░░░ | 73% | 29 / 40 |
+| M5 · Scientific parity | ███████░░░ | 67% | 6 / 9 |
+| **Overall** | █████████░ | 88% | 35 / 40 |
 
 See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 
 | Item | State | Evidence or next check |
 |---|---|---|
-| EN-01 | Open | Draft in docs/science.md. Domain maintainer review outstanding. |
+| EN-01 | Open | Draft assigned to Denis Kuperberg. [Scientific sign-off](docs/review/README.md) outstanding. |
 | EN-02 | Passed | Playwright static shell passed at / and /lab without an API. |
 | EN-03 | Passed | Shared valid and invalid fixtures in Rust and Vitest. Generated JSON Schema, TS and Ajv. |
 | EN-04 | Passed | QuickJS memory, interrupt and ambient access tests in tests/core.test.ts. Supervisor terminates disposable worker. |
@@ -46,13 +46,13 @@ See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 | EN-28 | Passed | SSE, owner checks, immutable f64 artifacts and expiry sweep tested on PostgreSQL. |
 | EN-29 | Passed | Browser test checks explicit approval, single submission, reconnect and deletion. |
 | EN-30 | Open | Approved Wasm digest, fuel and isolated runner command tested locally. Native solver isolation verification pending. |
-| EN-31 | Passed | Native API and worker with fresh PostgreSQL 17 passed the full browser trial. Compose validation in CI. |
-| EN-32 | Planned | — |
-| EN-33 | Planned | — |
-| EN-34 | Planned | — |
-| EN-35 | Planned | — |
-| EN-36 | Planned | — |
-| EN-37 | Planned | — |
-| EN-38 | Planned | — |
-| EN-39 | Planned | — |
-| EN-40 | Planned | — |
+| EN-31 | Passed | Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/benkuper/EmergeNS2/actions/runs/51618943513). |
+| EN-32 | Passed | Small bounded support search with strict subset pruning. Feasible and infeasible toy cases in science.rs. |
+| EN-33 | Passed | Kinetic margins, sample activity, inconclusive outcomes and exportable linked evidence tested. |
+| EN-34 | Passed | Real Z3 tests passed for PAC, multi-PAC and CAC under integer bounds, including timeout handling. |
+| EN-35 | Passed | Projected Newton tests cover known roots, conservation and marginal stability. Wasm and native compared. |
+| EN-36 | Passed | Real msolve tests passed for exact linear and quadratic inputs, including residual checks. One dynamic variable. |
+| EN-37 | Passed | Censored escape trials reproduce in reverse order. Native and Wasm fixture comparison passed. |
+| EN-38 | Open | Rust action path and [reference packet](docs/review/README.md) ready for independent reproduction. |
+| EN-39 | Open | See [support matrix](docs/support.md). Independent review and reliability coverage remain open. |
+| EN-40 | Open | Preview only. SDK guide and operator profile available. Contributor validation and v1 approval pending. |

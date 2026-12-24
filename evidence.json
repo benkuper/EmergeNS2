@@ -1,7 +1,7 @@
 {
   "EN-01": {
     "done": false,
-    "note": "Draft in docs/science.md. Domain maintainer review outstanding."
+    "note": "Draft assigned to Denis Kuperberg. [Scientific sign-off](docs/review/README.md) outstanding."
   },
   "EN-02": {
     "done": true,
@@ -121,6 +121,42 @@
   },
   "EN-31": {
     "done": true,
-    "note": "Native API and worker with fresh PostgreSQL 17 passed the full browser trial. Compose validation in CI."
+    "note": "Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/benkuper/EmergeNS2/actions/runs/51618943513)."
+  },
+  "EN-32": {
+    "done": true,
+    "note": "Small bounded support search with strict subset pruning. Feasible and infeasible toy cases in science.rs."
+  },
+  "EN-33": {
+    "done": true,
+    "note": "Kinetic margins, sample activity, inconclusive outcomes and exportable linked evidence tested."
+  },
+  "EN-34": {
+    "done": true,
+    "note": "Real Z3 tests passed for PAC, multi-PAC and CAC under integer bounds, including timeout handling."
+  },
+  "EN-35": {
+    "done": true,
+    "note": "Projected Newton tests cover known roots, conservation and marginal stability. Wasm and native compared."
+  },
+  "EN-36": {
+    "done": true,
+    "note": "Real msolve tests passed for exact linear and quadratic inputs, including residual checks. One dynamic variable."
+  },
+  "EN-37": {
+    "done": true,
+    "note": "Censored escape trials reproduce in reverse order. Native and Wasm fixture comparison passed."
+  },
+  "EN-38": {
+    "done": false,
+    "note": "Rust action path and [reference packet](docs/review/README.md) ready for independent reproduction."
+  },
+  "EN-39": {
+    "done": false,
+    "note": "See [support matrix](docs/support.md). Independent review and reliability coverage remain open."
+  },
+  "EN-40": {
+    "done": false,
+    "note": "Preview only. SDK guide and operator profile available. Contributor validation and v1 approval pending."
   }
 }

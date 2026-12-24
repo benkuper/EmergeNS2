@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+docker build -t emergens-solvers services/solvers
+docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m \
+ --memory=256m --cpus=1 --pids-limit=16 --cap-drop=ALL --security-opt=no-new-privileges \
+ -v "$PWD/fixtures:/fixtures:ro" -v "$PWD/services/solvers:/tests:ro" \
+ --entrypoint python3 emergens-solvers -B /tests/test_provider.py
+bash scripts/solver.sh < fixtures/polynomial-request.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["roots"][0]["point"] == 1.5'

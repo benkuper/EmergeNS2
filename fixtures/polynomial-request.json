@@ -1,0 +1,38 @@
+{
+  "kind": "polynomial",
+  "spec": {
+    "version": 1,
+    "model": {
+      "revision": 1,
+      "unit": "µM",
+      "pulses": [],
+      "volume": 1,
+      "species": [
+        {
+          "id": "A",
+          "name": "Substrate",
+          "initial": 2,
+          "fixed": false,
+          "source": "1.50",
+          "sink": 0
+        }
+      ],
+      "reactions": [
+        {
+          "id": "r1",
+          "left": [
+            "A"
+          ],
+          "right": [],
+          "rate": 1,
+          "reverse": 0
+        }
+      ]
+    },
+    "method": "euler",
+    "seed": "42",
+    "duration": 2,
+    "step": 0.001,
+    "every": 100
+  }
+}

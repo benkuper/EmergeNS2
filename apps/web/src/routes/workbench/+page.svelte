@@ -2,6 +2,7 @@
 import {compileFeed} from '@core/extension-sdk/feed'
 import type {Pulse} from '@core/contracts/types'
 let proposedFeed=$state.raw<Pulse>(),feedRevision=$state(0)
+import Research from '$lib/Research.svelte'
 import Studies from '$lib/Studies.svelte'
 import Inspect from '$lib/Inspect.svelte'
 import Graph from '$lib/Graph.svelte'
@@ -264,7 +265,7 @@ function read(event:Event,handler:(contents:string)=>void){
  <button onclick={()=>edit(s=>s.model.pulses.push({speciesId:selected[0],step:feedStep,amount:feedAmount}))}>Add pulse</button>
  {#each model.pulses as p,i}<button onclick={()=>edit(s=>s.model.pulses.splice(i,1))}>Remove {p.speciesId} +{p.amount} at step {p.step}</button>{/each}
  </details></section>
-{:else if tab==='Studies'}<h1>Local studies</h1><Studies {spec} submit={localBatch} {fail}/>
+{:else if tab==='Studies'}<h1>Local studies</h1><Research {spec} restart={values=>edit(d=>d.model.species.forEach((s,i)=>s.initial=values[i]))}/><Studies {spec} submit={localBatch} {fail}/>
 {:else if tab==='Results'}
  <h1>Concentrations</h1>
  {#if result}

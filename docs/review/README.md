@@ -1,0 +1,33 @@
+# Scientific review packet
+
+Requested reviewer — Denis Kuperberg. The domain review has not yet been recorded. Independent NEP reproduction must identify the reviewer and their independence from implementation. This packet contains author-generated regression evidence only.
+
+## Definitions
+
+Review [conventions](../science.md), [dynamics](../dynamics.md) and [analysis](../analysis.md) against the scientific questions in the [plan](../../EmergeNS-Implementation-Plan.md). In particular confirm thresholds, mass-action scale factors, boundaries, generator assumptions, interpretation of bounded minimality and the path objective.
+
+## NEP reference
+
+The reference uses one concentration x with drift f(x) = x² − x, obtained from A → ∅ and 2A → 3A with both forward rates one in canonical units. The stable start is x=0 and the unstable endpoint is x=1. Time is 2 s. Set N=32 and h=2/N. Start with xᵢ=i/N. Fix both endpoints, keep all points nonnegative, and minimize
+
+    S = (h / 2) Σᵢ ((xᵢ₊₁ − xᵢ)/h − f(xᵢ))²
+
+This fixed-duration additive unit-noise action is a candidate path functional. It does not establish a global quasipotential. For an interior point use the preceding velocity residual minus (1+h f′(xᵢ)) times the current velocity residual. The implementation uses negative gradient directions with step length initially one, halved until strict improvement. Stop below gradient norm 1e-6 or after 4000 iterations. Check the recorded history and inspect convergence under refinement independently.
+
+Run from the root of a clean checkout in a POSIX shell.
+
+```sh
+cargo test -p analysis
+cargo run -q -p cli -- '{"kind":"path","endpoint":1}' < fixtures/path.json > reproduced.json
+```
+
+Compare against [reference.json](reference.json). Independently implement or use another optimizer for the stated objective. Compare action to 1e-6 absolute and points to 1e-4, report gradient norm, examine 64 and 128 intervals, and document alternative initial paths and any discrepancies. These are proposed review tolerances.
+
+## Sign-off record
+
+| Review | Requested reviewer | Evidence required | Decision |
+|---|---|---|---|
+| Domain definitions | Denis Kuperberg | Reviewed commit, date, accepted definitions and exceptions | Pending |
+| Independent path reproduction | Denis Kuperberg, subject to independence confirmation | Implementation, environment, paths, actions, residuals and tolerances | Pending |
+
+Retain preview labeling until both reviews and the release matrix are resolved.

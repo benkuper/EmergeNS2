@@ -1,5 +1,11 @@
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
+pub fn analyze(spec: &str, request: &str) -> Result<String, String> {
+    let s = serde_json::from_str(spec).map_err(|e| e.to_string())?;
+    let p = serde_json::from_str(request).map_err(|e| e.to_string())?;
+    Ok(analysis::analyze(&s, &p)?.to_string())
+}
+#[wasm_bindgen]
 pub struct Simulation(engine::Run);
 #[wasm_bindgen]
 impl Simulation {

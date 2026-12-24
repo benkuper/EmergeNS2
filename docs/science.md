@@ -1,6 +1,6 @@
 # Scientific conventions · draft 1
 
-Reviewer requested for all rows — domain maintainer, unassigned. No scientific approval is implied. Preserve this draft with fixture changes.
+Reviewer requested for all rows — Denis Kuperberg, domain maintainer. No scientific approval is implied. Preserve this draft with fixture changes.
 
 | Workflow | Interpretation | Exclusions and evidence required |
 |---|---|---|

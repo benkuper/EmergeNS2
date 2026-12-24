@@ -1,0 +1,29 @@
+import { test, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { initSync, analyze } from '../apps/web/src/lib/wasm/web_bindings'
+initSync({ module: readFileSync('apps/web/src/lib/wasm/web_bindings_bg.wasm') })
+test.each([
+  ['decay', { kind: 'steady' }],
+  ['autocatalysis', { kind: 'cores' }],
+  ['path', { kind: 'path', endpoint: 1 }],
+  ['decay', { kind: 'escape', level: 1 }],
+] as const)(
+  'native and Wasm evidence %s %o',
+  (file, p) => {
+    const s = readFileSync('fixtures/' + file + '.json', 'utf8'),
+      q = JSON.stringify(p)
+    const native = JSON.parse(
+      execFileSync('cargo', ['run', '--quiet', '-p', 'cli', '--', q], { input: s }).toString(),
+    ).evidence
+    const web = JSON.parse(analyze(s, q)).evidence
+    if (p.kind === 'path') {
+      expect(web.converged).toBe(true)
+      expect(web.history.at(-1)).toBeCloseTo(native.history.at(-1), 8)
+    } else if (p.kind === 'steady') {
+      expect(web.roots[0].point[0]).toBeCloseTo(native.roots[0].point[0], 8)
+      expect(web.roots[0].stability).toEqual(native.roots[0].stability)
+    } else expect(web).toEqual(native)
+  },
+  60000,
+)

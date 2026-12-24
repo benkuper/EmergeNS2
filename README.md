@@ -6,6 +6,8 @@ A local-first reaction network workbench with a Rust simulation engine.
 
 Development preview. Scientific conventions and release evidence require review.
 
+[Capability matrix](docs/support.md) · [Using extensions](docs/extensions.md) · [Simulation methods](docs/dynamics.md) · [Lab deployment](docs/lab.md) · [Analysis](docs/analysis.md) · [Review packet](docs/review/README.md)
+
 ## Build and run
 
 Use Node 22.14+ and pnpm 10.34.10, Rust 1.95 and a native linker.
