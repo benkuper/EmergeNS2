@@ -10,7 +10,7 @@ const pnpm = process.env.npm_execpath
 assert(pnpm, 'Run pnpm package:preview from the repository root')
 const node = process.execPath
 const out = 'target/preview'
-mkdirSync(out, { recursive: true })
+const site = 'apps/web/build'
 const json = (exe, args) =>
   JSON.parse(execFileSync(exe, args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }))
 function notices() {
@@ -113,23 +113,33 @@ function contents(dir, base = dir) {
   }
   return files
 }
-const notice = notices()
-execFileSync(node, [pnpm, 'wasm'], { stdio: 'inherit' })
-for (const [base, filename] of [
-  ['/EmergeNS2', 'emergens-subdirectory-preview.zip'],
-  ['', 'emergens-web-preview.zip'],
-]) {
+function buildSite(base) {
   execFileSync(node, [pnpm, '--dir', 'apps/web', 'build'], {
     stdio: 'inherit',
     env: { ...process.env, BASE_PATH: base },
   })
-  const files = contents('apps/web/build')
+  const files = contents(site)
   for (const name of ['index.html', 'workbench/index.html', 'service-worker.js', 'deployment.json'])
     assert(files[name], name)
   assert(!files['service-worker.js'].includes('EMERGENS_WORKER_ASSETS'))
   assert.equal(JSON.parse(files['deployment.json']).apiBase ?? null, null)
   files['THIRD_PARTY.txt'] = notice
-  archive(filename, files)
+  return files
+}
+const notice = notices()
+execFileSync(node, [pnpm, 'wasm'], { stdio: 'inherit' })
+if (process.argv.includes('--site')) {
+  buildSite(process.env.BASE_PATH ?? '')
+  writeFileSync(join(site, 'THIRD_PARTY.txt'), notice)
+  process.exit(0)
+}
+
+mkdirSync(out, { recursive: true })
+for (const [base, filename] of [
+  ['/EmergeNS2', 'emergens-subdirectory-preview.zip'],
+  ['', 'emergens-web-preview.zip'],
+]) {
+  archive(filename, buildSite(base))
 }
 execFileSync(
   node,

@@ -26,6 +26,10 @@ Serve `apps/web/build` as static files with directory indexes and the Wasm MIME 
 
 From a clean checkout after installing dependencies, run `pnpm package:preview` and `node scripts/check-preview.mjs` with Playwright Chromium installed. The packer rebuilds Wasm, creates static ZIPs for the domain root and `/EmergeNS2/`, collects dependency notices, packs the example extension and review materials, and writes SHA-256 checksums in `target/preview`. It finishes with a root build for Compose. The smoke test opens each ZIP in an isolated browser, runs the example and checks for unexpected network requests. Publishing remains a separate release decision.
 
+## GitHub Pages
+
+The Pages workflow publishes the browser workbench from `main` at [benkuper.github.io/EmergeNS2](https://benkuper.github.io/EmergeNS2/). Lab services require a separate deployment. See [lab instructions](docs/lab.md).
+
 ## Validation
 
 After building, run `cargo test --workspace`, `pnpm check`, `pnpm test`, `pnpm exec playwright install chromium` and `pnpm e2e`. To repeat browser coverage locally, install the WebKit and Firefox browsers with Playwright and run `pnpm exec playwright test --browser=all --workers=3`. The lab test uses an explicit LAB_TEST_TOKEN and a live lab. See [lab instructions](docs/lab.md). Regenerate wire contracts with `pnpm generate` and the progress table with `pnpm status`.
