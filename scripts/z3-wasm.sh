@@ -17,7 +17,7 @@ test "$(git -C "$source_dir" rev-parse HEAD)" = "$commit"
 
 emcmake cmake -S "$source_dir" -B "$build_dir" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-fexceptions \
-  -DZ3_SINGLE_THREADED=ON -DZ3_USE_LIB_GMP=OFF \
+  -DZ3_SINGLE_THREADED=ON -DZ3_POLLING_TIMER=ON -DZ3_USE_LIB_GMP=OFF \
   -DZ3_BUILD_LIBZ3_SHARED=OFF -DZ3_BUILD_EXECUTABLE=OFF \
   -DZ3_BUILD_TEST_EXECUTABLES=OFF
 cmake --build "$build_dir" --target libz3 --parallel "${Z3_BUILD_JOBS:-4}"

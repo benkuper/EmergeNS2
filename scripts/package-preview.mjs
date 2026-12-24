@@ -113,13 +113,21 @@ function contents(dir, base = dir) {
   }
   return files
 }
-const z3 = process.argv.includes('--z3') ? contents('target/z3-wasm') : undefined
+const z3 = process.argv.includes('--z3')
+  ? Object.fromEntries(
+      ['z3.mjs', 'z3.wasm', 'Z3-LICENSE.txt', 'Emscripten-LICENSE.txt', 'version.txt'].map((name) => [
+        name,
+        readFileSync(join('target/z3-wasm', name)),
+      ]),
+    )
+  : undefined
 let z3Path = ''
 if (z3) {
-  for (const name of ['z3.mjs', 'z3.wasm', 'Z3-LICENSE.txt', 'Emscripten-LICENSE.txt', 'version.txt'])
-    assert(z3[name]?.length, `Missing Z3 asset ${name}. Run bash scripts/z3-wasm.sh first.`)
+  for (const [name, bytes] of Object.entries(z3)) assert(bytes.length, `Empty Z3 asset ${name}`)
+  const version = z3['version.txt'].toString().trim()
+  assert(/^\d+\.\d+\.\d+$/.test(version), 'Invalid Z3 version')
   const digest = hash(Buffer.concat([z3['z3.mjs'], z3['z3.wasm']])).slice(0, 16)
-  z3Path = `solvers/z3-${z3['version.txt'].toString().trim()}-${digest}`
+  z3Path = `solvers/z3-${version}-${digest}`
 }
 function buildSite(base) {
   execFileSync(node, [pnpm, '--dir', 'apps/web', 'build'], {

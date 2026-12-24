@@ -60,7 +60,7 @@ export function solvePac(
   evaluate: (commands: string) => string,
 ): PacResult {
   const names = reactions.map((_, index) => `v${index}`)
-  // Z3's elapsed-time option starts a thread. Use its work limit and the worker's deadline.
+  // Bound solver work in addition to the elapsed-time limit on the worker.
   const code = ['(set-option :rlimit 1000000)', '(set-logic QF_LIA)']
   for (const [index, reaction] of reactions.entries()) {
     const name = names[index]

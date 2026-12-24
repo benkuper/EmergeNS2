@@ -87,7 +87,11 @@
       {@render chip('Lab runs', 'unavailable', lab ? 'Method unsupported' : 'Unavailable')}
     {/if}
     {@render capabilityChip('Lab studies', labStudies, Object.keys(studyNames).length)}
-    {@render capabilityChip('Z3 jobs', labZ3, Object.keys(z3Names).length)}
+    {#if import.meta.env.VITE_LOCAL_Z3_MODULE && !lab}
+      {@render chip('Local Z3', 'limited', 'PAC verification')}
+    {:else}
+      {@render capabilityChip('Z3 jobs', labZ3, Object.keys(z3Names).length)}
+    {/if}
     {#if labMsolve}
       {@render chip(
         'msolve jobs',

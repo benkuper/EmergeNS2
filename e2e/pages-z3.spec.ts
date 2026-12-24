@@ -15,6 +15,7 @@ test('Pages runs bounded PAC verification locally without downloading Z3 at star
   page.context().on('request', (request) => requests.push(new URL(request.url()).pathname))
   await page.goto('./workbench/')
   await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Feature availability' })).toContainText('Local Z3')
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
   await page.locator('input[accept*=".emergens"]').setInputFiles({
     name: 'two-step-pac.json',
@@ -35,7 +36,8 @@ test('Pages runs bounded PAC verification locally without downloading Z3 at star
   const result = page.getByRole('status', { name: 'Z3 PAC result' })
   await bound.fill('3')
   await verify.click()
-  await expect(result).toContainText('PAC witness verified', { timeout: 31_000 })
+  await expect(result).toBeVisible({ timeout: 31_000 })
+  await expect(result).toContainText('PAC witness verified')
   await expect(result).toContainText('r1 = -3 · r2 = 2')
   expect(requests).toContainEqual(expect.stringMatching(/\/solvers\/z3-[^/]+\/z3\.wasm$/))
 
