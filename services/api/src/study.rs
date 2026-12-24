@@ -40,7 +40,7 @@ enum Request {
         direction: Direction,
     },
     Path {
-        endpoint: f64,
+        endpoint: Endpoint,
         #[serde(default = "intervals")]
         intervals: u32,
         #[serde(default)]
@@ -55,6 +55,31 @@ enum Direction {
     #[default]
     AtMost,
     AtLeast,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+enum Endpoint {
+    Scalar(f64),
+    Vector(Vec<f64>),
+}
+
+impl Endpoint {
+    fn valid(&self, spec: &RunSpec) -> bool {
+        let valid_concentration = |x: f64| x.is_finite() && x >= 0.;
+        let species = &spec.model.species;
+        match self {
+            Self::Scalar(x) => species.len() == 1 && !species[0].fixed && valid_concentration(*x),
+            Self::Vector(values) => {
+                values.len() == species.len()
+                    && species.iter().filter(|s| !s.fixed).count() <= 8
+                    && values
+                        .iter()
+                        .zip(species)
+                        .all(|(&x, s)| valid_concentration(x) && (!s.fixed || x == s.initial))
+            }
+        }
+    }
 }
 
 impl Study {
@@ -116,10 +141,7 @@ impl Study {
                 bend,
             } => {
                 if s.method != "euler"
-                    || m.species.len() != 1
-                    || m.species[0].fixed
-                    || !endpoint.is_finite()
-                    || *endpoint < 0.
+                    || !endpoint.valid(s)
                     || !matches!(intervals, 32 | 64 | 128)
                     || !bend.is_finite()
                     || bend.abs() > 0.3

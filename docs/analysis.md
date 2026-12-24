@@ -10,11 +10,13 @@ The local preview tries up to 200,000 signed integer flow vectors with absolute 
 
 ## Stability and studies
 
-Steady states use an orthonormal basis for the span of reaction vectors and external fluxes after fixing chemostats. Damped Newton uses a central-difference Jacobian, eight starting guesses projected into the initial compatibility class, up to 60 iterations and original residual below 1e-9 µM/s. Candidates within 1e-6 µM are merged. The leading real part of the projected spectrum determines stability, with a marginal band ±1e-7 /s. Schur basis columns span invariant subspaces and need not be individual eigenvectors. Sensitive classifications and multiple roots need review. The search cannot certify completeness.
+Steady states use an orthonormal basis for the span of reaction vectors and external fluxes after fixing chemostats. Damped Newton uses an analytical mass-action Jacobian in the dynamic subspace, eight starting guesses projected into the initial compatibility class, up to 60 iterations and original residual below 1e-9 µM/s. Candidates within 1e-6 µM are merged. The leading real part of the projected spectrum determines stability, with a marginal band ±1e-7 /s. Schur basis columns span invariant subspaces and need not be individual eigenvectors. Sensitive classifications and multiple roots need review. Repeated reactants contribute one product-rule term per occurrence, including at a zero concentration. The search cannot certify completeness.
 
 First escape uses the first recorded observation satisfying the boundary, including time zero. Set `speciesId` and `direction` (`atMost` or `atLeast`). Defaults are the first species and `atMost`. The crossing time depends on sample spacing. Null denotes right censoring at the horizon. Disable equilibrium stopping. Each trial adds its zero-based global index to the seed. For parallel batches assign disjoint ranges using `startIndex` and `trials` (1–128 per request). Combining histogram counts is valid only for identical recipes, boundaries and binning. The `bins` equal-width intervals are left-closed with the horizon included in the final bin. Censored trials are counted separately.
 
-Pass `--stream` after the request to receive one JSON line per trial with cumulative histogram and censor count. The last line contains the complete recipe and evidence. Treat an interrupted stream without that line as partial.  [Path review and reference data](review/README.md) describe the separate one-dimensional action calculation.
+Pass `--stream` after the request to receive one JSON line per trial with cumulative histogram and censor count. The last line contains the complete recipe and evidence. Treat an interrupted stream without that line as partial.
+
+A path study can use a scalar `endpoint` for the one-variable reference or an array of endpoint concentrations in model order for an autonomous Euler model with up to eight dynamic species. Include the unchanged values of fixed species. The vector solver checks the original derivatives at both endpoints, the initial stoichiometric compatibility class and the projected spectrum. The start must be stable and the endpoint must have exactly one unstable direction. Both spectra must exclude marginal modes. Interior points stay in the same compatibility class. The solver minimizes the fixed-time squared drift defect with the original concentration-space Euclidean norm and uses an analytical projected gradient. A stalled line search or iteration limit returns the last candidate and its residual. See the [path references and review procedure](review/README.md#nep-reference).
 
 ## Native solver profile
 
@@ -31,4 +33,5 @@ cargo run -p cli -- '{"kind":"steady"}' < fixtures/decay.json
 cargo run -p cli -- '{"kind":"cores"}' < fixtures/autocatalysis.json
 cargo run -p cli -- '{"kind":"escape","level":1,"trials":10}' --stream < fixtures/decay.json
 cargo run -p cli -- '{"kind":"path","endpoint":1,"intervals":128,"bend":-0.2}' < fixtures/path.json
+cargo run -p cli -- '{"kind":"path","endpoint":[0.25,0.75],"intervals":64}' < fixtures/conserved-path.json
 ```

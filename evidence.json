@@ -137,7 +137,7 @@
   },
   "EN-35": {
     "done": true,
-    "note": "Projected Newton tests cover known roots, conservation and marginal stability. Wasm and native compared."
+    "note": "Analytical projected Jacobian tested with known roots, conserved modes, large concentrations and marginal stability. Wasm and native compared."
   },
   "EN-36": {
     "done": true,
@@ -149,7 +149,7 @@
   },
   "EN-38": {
     "done": false,
-    "note": "Rust and Python agree on the paths, actions and recomputed residuals across nine cases. CI saves the comparison report. [Independent reviewer reproduction](docs/review/README.md) pending."
+    "note": "Rust and Python agree on scalar and conserved two-species paths across three resolutions and three starting paths each. CI saves the comparisons. [Independent reviewer reproduction](docs/review/README.md) pending."
   },
   "EN-39": {
     "done": false,

@@ -520,8 +520,9 @@ async fn check_studies(lab: &Lab, key: &str, source: &str) {
     }
     assert_eq!(events.last().unwrap()["state"], "completed");
     assert_eq!(call(lab, "alice", "DELETE", &url, "", "").await.0, 204);
-    let spec: Value = serde_json::from_str(include_str!("../../../fixtures/path.json")).unwrap();
-    let request = json!({"kind":"path","endpoint":1.0,"intervals":64,"bend":0.2});
+    let spec: Value =
+        serde_json::from_str(include_str!("../../../fixtures/conserved-path.json")).unwrap();
+    let request = json!({"kind":"path","endpoint":[0.25,0.75],"intervals":64,"bend":0.2});
     let payload = json!({"spec":spec,"request":request});
     assert_eq!(
         call(lab, "alice", "POST", "", key, &payload.to_string())

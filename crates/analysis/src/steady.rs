@@ -1,10 +1,13 @@
+#[path = "jacobian.rs"]
+mod jacobian;
 use engine::derivative;
+pub(super) use jacobian::Jacobian;
 use model::{Channel, RunSpec};
 use nalgebra::{DMatrix as Matrix, DVector as Vector};
 use serde_json::{Value, json};
 type V = Vector<f64>;
 type M = Matrix<f64>;
-fn basis(s: &RunSpec, channels: &[Channel]) -> M {
+pub(super) fn basis(s: &RunSpec, channels: &[Channel]) -> M {
     let m = &s.model;
     let n = m.species.len();
     let mut cols: Vec<V> = vec![];
@@ -14,8 +17,10 @@ fn basis(s: &RunSpec, channels: &[Channel]) -> M {
                 v[i] = 0.
             }
         }
-        for q in &cols {
-            v -= q * q.dot(&v)
+        for _ in 0..2 {
+            for q in &cols {
+                v -= q * q.dot(&v)
+            }
         }
         if v.norm() > 1e-10 {
             cols.push(v.normalize())
@@ -56,17 +61,8 @@ pub fn search(s: &RunSpec, channels: &[Channel]) -> Result<Value, String> {
         derivative(s, channels, x.as_slice(), v.as_mut_slice());
         v
     };
-    let jac = |x: &V| {
-        let h = 1e-6;
-        M::from_columns(
-            &(0..rank)
-                .map(|i| {
-                    let shift = b.column(i) * h;
-                    b.transpose() * (f(&(x + &shift)) - f(&(x - &shift))) / (2. * h)
-                })
-                .collect::<Vec<_>>(),
-        )
-    };
+    let jacobian = Jacobian::new(s, channels);
+    let jac = |x: &V| b.transpose() * jacobian.at(x) * &b;
     let mut roots: Vec<V> = vec![];
     let mut evidence = vec![];
     for scale in [1., 0., 0.1, 0.5, 2., 5., 10., 100.] {
@@ -136,6 +132,6 @@ pub fn search(s: &RunSpec, channels: &[Channel]) -> Result<Value, String> {
         }
     }
     Ok(
-        json!({"algorithm":"projected damped Newton","rank":rank,"starts":8,"complete":false,"roots":evidence,"status":if evidence.is_empty(){"noWitnessWithinBudget"}else{"witnessFound"}}),
+        json!({"algorithm":"projected damped Newton","jacobian":"analytical mass action","rank":rank,"starts":8,"complete":false,"roots":evidence,"status":if evidence.is_empty(){"noWitnessWithinBudget"}else{"witnessFound"}}),
     )
 }

@@ -1,3 +1,5 @@
+#[path = "multivariate_path.rs"]
+mod multivariate_path;
 use model::{Channel, RunSpec};
 use serde_json::{Value, json};
 
@@ -95,6 +97,18 @@ fn precondition(g: &mut [f64], dt: f64) {
 }
 
 pub fn path(s: &RunSpec, channels: &[Channel], p: &Value) -> Result<Value, String> {
+    let n = count(p, "intervals", 32)?;
+    let bend = match p.get("bend") {
+        None => 0.,
+        Some(v) => v.as_f64().ok_or("Invalid bend")?,
+    };
+    if !matches!(n, 32 | 64 | 128) || bend.abs() > 0.3 {
+        return Err("Choose 32, 64 or 128 intervals and a bend between -0.3 and 0.3".into());
+    }
+    let n = n as usize;
+    if let Some(endpoint) = p["endpoint"].as_array() {
+        return multivariate_path::path(s, channels, endpoint, n, bend);
+    }
     if s.model.species.len() != 1 || s.model.species[0].fixed || s.method != "euler" {
         return Err("Path preview requires one autonomous Euler variable".into());
     }
@@ -116,15 +130,6 @@ pub fn path(s: &RunSpec, channels: &[Channel], p: &Value) -> Result<Value, Strin
     {
         return Err("Require a stable initial root and distinct unstable endpoint".into());
     }
-    let n = count(p, "intervals", 32)?;
-    let bend = match p.get("bend") {
-        None => 0.,
-        Some(v) => v.as_f64().ok_or("Invalid bend")?,
-    };
-    if !matches!(n, 32 | 64 | 128) || bend.abs() > 0.3 {
-        return Err("Choose 32, 64 or 128 intervals and a bend between -0.3 and 0.3".into());
-    }
-    let n = n as usize;
     let accelerated = n > 32 || bend != 0.;
     let dt = s.duration / n as f64;
     let mut x: Vec<_> = (0..=n)

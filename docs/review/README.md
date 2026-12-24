@@ -29,6 +29,17 @@ Compare against [reference.json](reference.json). Independently implement or use
 
 Run `python3 scripts/reproduce-path.py` from the root. This second implementation uses a tridiagonal Newton step and three initial shapes at 32, 64 and 128 intervals. For 32 intervals the straight start gives action 0.449277476974 and maximum absolute point difference 0.000001812 against the Rust result. [Numerical comparisons](refinement.json) are regression data. To compare both implementations at all nine cases, run `cargo build --locked -p cli` followed by `python3 scripts/reproduce-path.py --native-cli target/debug/cli > path-comparison.json`. On Windows use `target/debug/cli.exe`. The report includes both sets of points, independently recomputed action and gradient, fixture and executable digests, and runtime information. Independent review still needs a named reviewer to reproduce and evaluate the results.
 
+## Conserved two-species path
+
+The fixture starts at (A, B) = (0, 1) and ends at (0.25, 0.75). It conserves A + B = 1. Substituting B = 1 − A gives the independent scalar drift f(A) = (16/3)A²(1 − A) − A. The full action is twice the scalar action because each defect in B is the opposite of the defect in A. The projected residual in orthonormal coordinates is √2 times the scalar gradient norm. The native solver works with the original two-variable model. The Python check uses the scalar reduction to recompute the action and gradient, and compares paths across all nine combinations of mesh and initial shape.
+
+```sh
+cargo build --locked -p cli
+python3 scripts/reproduce-path.py --conserved --native-cli target/debug/cli > conserved-path-comparison.json
+```
+
+Record whether the endpoint and conservation checks match the intended scientific behavior. One of the tests also embeds the scalar path in a two-dimensional system with a stable independent coordinate and checks that coordinate stays constant.
+
 ## Sign-off record
 
 | Review | Requested reviewer | Evidence required | Decision |

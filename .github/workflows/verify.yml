@@ -37,11 +37,16 @@ jobs:
       - run: pnpm generate && pnpm status && git diff --exit-code
       - run: node scripts/check-compatibility.mjs
       - run: cargo test --workspace --locked
-      - run: cargo build --locked -p cli && python3 scripts/reproduce-path.py --native-cli target/debug/cli > target/path-comparison.json
+      - run: |
+          cargo build --locked -p cli
+          python3 scripts/reproduce-path.py --native-cli target/debug/cli > target/path-comparison.json
+          python3 scripts/reproduce-path.py --conserved --native-cli target/debug/cli > target/conserved-path-comparison.json
       - uses: actions/upload-artifact@v4
         with:
           name: path-comparison
-          path: target/path-comparison.json
+          path: |
+            target/path-comparison.json
+            target/conserved-path-comparison.json
           if-no-files-found: error
       - run: cargo test -p api -- --ignored
         env:
