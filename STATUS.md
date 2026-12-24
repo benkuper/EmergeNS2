@@ -22,7 +22,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 |---|---|---|
 | EN-01 | Open | Draft assigned to Denis Kuperberg. [Scientific sign-off](docs/review/README.md) outstanding. |
 | EN-02 | Passed | Playwright static shell passed at / and /lab without an API. |
-| EN-03 | Passed | Shared valid and invalid fixtures in Rust and Vitest. Generated JSON Schema, TS and Ajv. |
+| EN-03 | Passed | Shared Rust and Vitest fixtures, finite-number checks and generated validators. [Wire compatibility](docs/support.md#wire-compatibility) tested against v0.5.0-preview. |
 | EN-04 | Passed | QuickJS memory, interrupt and ambient access tests in tests/core.test.ts. Supervisor terminates disposable worker. |
 | EN-05 | Passed | Wasm and native traces matched. Euler refinement and analytical tolerance passed. |
 | EN-06 | Passed | Journal tests reject partial, unauthorized and stale proposals and preserve undo. |

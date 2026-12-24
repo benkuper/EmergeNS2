@@ -107,6 +107,11 @@ impl RunSpec {
             || (!m.exchanges.is_empty() && self.method != "euler")
             || (self.method == "ssa" && !m.pulses.is_empty())
             || self.every == 0
+            || self.every > i32::MAX as u32
+            || m.revision > i32::MAX as u32
+            || !self.step.is_finite()
+            || !self.duration.is_finite()
+            || !m.volume.is_finite()
             || self.duration <= 0.
             || self.step <= 0.
             || !count.is_finite()
@@ -124,7 +129,9 @@ impl RunSpec {
         }
         if m.pulses.len() > 1024
             || m.pulses.iter().any(|p| {
-                p.amount < 0.
+                !p.amount.is_finite()
+                    || p.amount < 0.
+                    || p.step > i32::MAX as u32
                     || p.step == 0
                     || !m.species.iter().any(|s| s.id == p.speciesId && !s.fixed)
             })
@@ -135,14 +142,26 @@ impl RunSpec {
         if m.exchanges.len() > 5000 {
             return Err("Too many edges".into());
         }
+        let mut volumes = vec![None; m.species.len()];
         for e in &m.exchanges {
             if e.a >= outgoing.len()
                 || e.b >= outgoing.len()
+                || e.a == e.b
+                || m.species[e.a].fixed
+                || m.species[e.b].fixed
+                || ![e.va, e.vb, e.k].iter().all(|v| v.is_finite())
                 || e.va <= 0.
                 || e.vb <= 0.
                 || e.k < 0.
             {
                 return Err("Invalid diffusion edge".into());
+            }
+            // An amount is concentration times volume. One endpoint must
+            // have one volume across all of its incident edges.
+            for (index, volume) in [(e.a, e.va), (e.b, e.vb)] {
+                if volumes[index].replace(volume).is_some_and(|v| v != volume) {
+                    return Err("Inconsistent patch volume".into());
+                }
             }
             outgoing[e.a] += e.k / e.va;
             outgoing[e.b] += e.k / e.vb;
@@ -170,6 +189,8 @@ impl RunSpec {
                 || r.left.len() > 16
                 || r.right.len() > 16
                 || (r.left.is_empty() && r.right.is_empty())
+                || !r.rate.is_finite()
+                || !r.reverse.is_finite()
                 || r.rate < 0.
                 || r.reverse < 0.
             {
@@ -209,4 +230,67 @@ fn contracts() {
     let bad: RunSpec =
         serde_json::from_str(include_str!("../../../fixtures/invalid.json")).unwrap();
     assert!(bad.compile().is_err());
+}
+
+#[test]
+fn invalid_scientific_numbers() {
+    let source: RunSpec =
+        serde_json::from_str(include_str!("../../../fixtures/decay.json")).unwrap();
+    for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut s = source.clone();
+        s.model.reactions[0].reverse = x;
+        assert!(s.compile().is_err());
+        let mut s = source.clone();
+        s.model.volume = x;
+        assert!(s.compile().is_err());
+        let mut s = source.clone();
+        s.model.pulses.push(Pulse {
+            speciesId: "A".into(),
+            step: 1,
+            amount: x,
+        });
+        assert!(s.compile().is_err());
+        let mut s = source.clone();
+        s.step = x;
+        assert!(s.compile().is_err());
+    }
+}
+
+#[test]
+fn diffusion_requires_consistent_dynamic_volumes() {
+    let mut s: RunSpec =
+        serde_json::from_str(include_str!("../../../fixtures/decay.json")).unwrap();
+    for name in ["B", "C"] {
+        let mut item = s.model.species[0].clone();
+        item.id = name.to_string();
+        s.model.species.push(item);
+    }
+    s.model.exchanges = vec![
+        Exchange {
+            a: 0,
+            b: 1,
+            va: 1.,
+            vb: 2.,
+            k: 0.1,
+        },
+        Exchange {
+            a: 1,
+            b: 2,
+            va: 2.,
+            vb: 3.,
+            k: 0.2,
+        },
+    ];
+    assert!(s.compile().is_ok());
+    s.model.exchanges[1].va = 3.;
+    assert!(s.compile().is_err());
+    s.model.exchanges[1].va = 2.;
+    s.model.species[1].fixed = true;
+    assert!(s.compile().is_err());
+    s.model.species[1].fixed = false;
+    s.model.exchanges[1].a = 2;
+    assert!(s.compile().is_err());
+    s.model.exchanges[1].a = 1;
+    s.model.exchanges[1].k = f64::NAN;
+    assert!(s.compile().is_err());
 }

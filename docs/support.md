@@ -15,6 +15,10 @@ The static site and optional lab use the same Rust engine. All functionality is 
 | Extensibility | Selection scripts, TSV, observer, feed expressions, isolated statistics | demo.spec.ts, offline.spec.ts, abi.test.ts, sdk.test.ts | Single installed package, restricted form and output types. No marketplace or public trust review. |
 | Automation | Shared CLI, Wasm, PostgreSQL jobs, polling and SSE | core.test.ts, research.test.ts, lab.spec.ts, check-providers.mjs, services/api/src/tests.rs | Approved operators run native solvers separately. No public hosting. |
 
+## Wire compatibility
+
+The version 1 [run](../packages/contracts/run.schema.json), [model](../packages/contracts/model.schema.json), [result](../packages/contracts/result.schema.json) and [extension](../packages/contracts/manifest.schema.json) schemas are generated with `pnpm generate`. Run `node scripts/check-compatibility.mjs` with the `v0.5.0-preview` Git tag available. The check compares the generated schema subset with the published preview. It allows optional additions to closed objects, enum expansion and relaxed required lists. It flags removed fields, narrowed enums, new requirements and other changed constraints for review. It checks the current reader against old documents. Older installations can still reject new fields, and numerical validity requires separate engine checks.
+
 ## Measurement notes
 
 After `pnpm wasm` and installing Playwright's three browsers, run `node scripts/benchmark.mjs` to refresh [benchmark.json](review/benchmark.json). The harness compares Rust release and browser Wasm with the same digest, event count and endpoint checks. Each case records the first timed integration followed by 20 repetitions. The timer excludes engine loading, model compilation, result serialization and plotting. The byte estimate covers dense f64 sample columns. Peak process memory and startup need separate measurement.

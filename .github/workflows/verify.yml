@@ -20,6 +20,8 @@ jobs:
           - 5432:5432
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -32,6 +34,7 @@ jobs:
       - run: cargo install wasm-bindgen-cli --version 0.2.114 --locked
       - run: pnpm install --frozen-lockfile
       - run: pnpm generate && pnpm status && git diff --exit-code
+      - run: node scripts/check-compatibility.mjs
       - run: cargo test --workspace --locked
       - run: cargo test -p api -- --ignored
         env:

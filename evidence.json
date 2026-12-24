@@ -9,7 +9,7 @@
   },
   "EN-03": {
     "done": true,
-    "note": "Shared valid and invalid fixtures in Rust and Vitest. Generated JSON Schema, TS and Ajv."
+    "note": "Shared Rust and Vitest fixtures, finite-number checks and generated validators. [Wire compatibility](docs/support.md#wire-compatibility) tested against v0.5.0-preview."
   },
   "EN-04": {
     "done": true,

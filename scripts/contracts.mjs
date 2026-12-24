@@ -76,7 +76,7 @@ result.properties.digest = { type: 'string', pattern: '^[a-f0-9]{64}$' }
 result.properties.precision = { const: 'f64' }
 result.properties.rng = str
 result.properties.events = array(obj({ time: amount, channel: integer }, 'Jump'), 0, 100000)
-const ajv = new Ajv({ code: { source: true, esm: true }, strict: false })
+const ajv = new Ajv({ code: { source: true, esm: true }, strict: false, strictNumbers: true })
 for (const [key, data] of Object.entries({ run, result, model, manifest })) {
   const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', ...data }
   writeFileSync('packages/contracts/' + key + '.schema.json', JSON.stringify(schema, null, 2) + '\n')
