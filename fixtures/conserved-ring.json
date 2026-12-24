@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "model": {
+    "revision": 1,
+    "unit": "µM",
+    "volume": 1,
+    "pulses": [],
+    "species": [
+      {
+        "id": "A",
+        "name": "A",
+        "initial": 1,
+        "fixed": false,
+        "source": 0,
+        "sink": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "initial": 1,
+        "fixed": false,
+        "source": 0,
+        "sink": 0
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "initial": 1,
+        "fixed": false,
+        "source": 0,
+        "sink": 0
+      },
+      {
+        "id": "F",
+        "name": "F",
+        "initial": 5,
+        "fixed": true,
+        "source": 0,
+        "sink": 0
+      }
+    ],
+    "reactions": [
+      {
+        "id": "r1",
+        "left": [
+          "A"
+        ],
+        "right": [
+          "B"
+        ],
+        "rate": 1,
+        "reverse": 0
+      },
+      {
+        "id": "r2",
+        "left": [
+          "B"
+        ],
+        "right": [
+          "C"
+        ],
+        "rate": 1,
+        "reverse": 0
+      },
+      {
+        "id": "r3",
+        "left": [
+          "C"
+        ],
+        "right": [
+          "A"
+        ],
+        "rate": 1,
+        "reverse": 0
+      }
+    ]
+  },
+  "method": "euler",
+  "seed": "42",
+  "duration": 2,
+  "step": 0.001,
+  "every": 100
+}

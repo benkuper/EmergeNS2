@@ -54,7 +54,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-32 | Passed | Small bounded support search with strict subset pruning. Feasible and infeasible toy cases in science.rs. |
 | EN-33 | Passed | Kinetic margins, sample activity, inconclusive outcomes and exportable linked evidence tested. |
 | EN-34 | Passed | Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, exact rational-grid CAC, partial results and timeouts. Optional lab jobs use a network-disabled worker. [Example](fixtures/discover-request.json). |
-| EN-35 | Passed | Analytical projected Jacobian tested with known roots, conserved modes, large concentrations and marginal stability. Wasm and native compared. |
+| EN-35 | Passed | Analytical Jacobian and verified right eigenmodes tested on complex, repeated and defective spectra, conserved modes and marginal stability. |
 | EN-36 | Passed | Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and residuals. Queued lab jobs preserve explicit decimal strings. [Limits](docs/analysis.md). |
 | EN-37 | Passed | [Escape study](docs/analysis.md) streams cumulative histograms. [Durable lab studies](docs/lab.md#durable-research-studies) replay counts and use the same indexed seeds as native shards. |
 | EN-38 | Open | Rust and Python agree on scalar and conserved two-species paths across three resolutions and three starting paths each. CI saves the comparisons. [Independent reviewer reproduction](docs/review/README.md) pending. |

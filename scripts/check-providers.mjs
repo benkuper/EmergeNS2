@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID, createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { initSync, Simulation } from '../apps/web/src/lib/wasm/web_bindings.js'
+import { initSync, Simulation, analyze } from '../apps/web/src/lib/wasm/web_bindings.js'
 
 const { LAB_TEST_URL, LAB_TEST_TOKEN } = process.env
 assert(LAB_TEST_TOKEN && LAB_TEST_URL, 'Set LAB_TEST_TOKEN and LAB_TEST_URL for a disposable lab')
@@ -23,7 +23,7 @@ const specs = [
     },
   },
 ]
-const key = randomUUID()
+let key = randomUUID()
 const call = async (path = '', method = 'GET', body) =>
   fetch(LAB_TEST_URL + '/api/v1/jobs' + path, {
     method,
@@ -116,4 +116,42 @@ try {
   const deleted = await call(url, 'DELETE')
   assert.equal(deleted.status, 204)
   assert.equal((await call(url)).status, 404)
+}
+
+key = randomUUID()
+const modelText = readFileSync('fixtures/conserved-ring.json', 'utf8')
+const request = { kind: 'steady' }
+const named = JSON.stringify({ spec: JSON.parse(modelText), request })
+const { id: studyId } = await read('', 'POST', named, 202)
+const studyUrl = '/' + studyId
+try {
+  let info = await read(studyUrl)
+  for (let i = 0; i < 120 && ['queued', 'running'].includes(info.state); i++) {
+    await delay(250)
+    info = await read(studyUrl)
+  }
+  assert.equal(info.state, 'completed', info.reason)
+  const lab = await read(studyUrl + '/result')
+  const cli = JSON.parse(
+    execFileSync('cargo', ['run', '--quiet', '--locked', '-p', 'cli', '--', JSON.stringify(request)], {
+      input: modelText,
+    }),
+  )
+  const wasm = JSON.parse(analyze(modelText, JSON.stringify(request)))
+  for (const result of [lab, cli, wasm]) {
+    const { rank, roots } = result.evidence
+    assert.equal(rank, 2)
+    assert.equal(roots[0].stability, 'stable')
+    assert.equal(roots[0].eigenmodes.length, 2)
+    for (const mode of roots[0].eigenmodes) {
+      assert(Math.abs(mode.eigenvalue[0] + 1.5) < 1e-8)
+      assert(Math.abs(Math.abs(mode.eigenvalue[1]) - Math.sqrt(3) / 2) < 1e-8)
+      assert(mode.residual < 1e-8)
+      assert(Math.abs(mode.real[3]) < 1e-8 && Math.abs(mode.imaginary[3]) < 1e-8)
+    }
+  }
+  console.log('CLI, Wasm and lab report both verified modes for the conserved ring')
+} finally {
+  await call(studyUrl + '/cancel', 'POST')
+  assert.equal((await call(studyUrl, 'DELETE')).status, 204)
 }

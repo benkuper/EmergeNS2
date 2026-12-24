@@ -137,7 +137,7 @@
   },
   "EN-35": {
     "done": true,
-    "note": "Analytical projected Jacobian tested with known roots, conserved modes, large concentrations and marginal stability. Wasm and native compared."
+    "note": "Analytical Jacobian and verified right eigenmodes tested on complex, repeated and defective spectra, conserved modes and marginal stability."
   },
   "EN-36": {
     "done": true,

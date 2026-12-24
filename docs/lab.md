@@ -55,7 +55,7 @@ The base Compose deployment and legacy installations can continue without the so
 
 ## Provider comparison
 
-With a disposable lab, set `LAB_TEST_URL` to its origin, supply `LAB_TEST_TOKEN`, build the Wasm engine and run `node scripts/check-providers.mjs`. The CI Compose job does this on a clean installation. The script sends a truncated document before submitting a four-run batch twice with the same key. It checks the original input digest, engine version, sample grid, RNG and termination against the native CLI and browser Wasm. It compares all concentrations with tolerance 1e-10 × (1 + |value|), verifies SSA channel order and event times to 1e-10 s, checks every binary sample and the checksum, and deletes the test job. The fixtures cover Euler, environmental noise, direct SSA and unequal-volume diffusion.
+With a disposable lab, set `LAB_TEST_URL` to its origin, supply `LAB_TEST_TOKEN`, build the Wasm engine and run `node scripts/check-providers.mjs`. The CI Compose job does this on a clean installation. The script sends a truncated document before submitting a four-run batch twice with the same key. It checks the original input digest, engine version, sample grid, RNG and termination against the native CLI and browser Wasm. It compares all concentrations with tolerance 1e-10 × (1 + |value|), verifies SSA channel order and event times to 1e-10 s, checks every binary sample and the checksum, and deletes the test job. The fixtures cover Euler, environmental noise, direct SSA and unequal-volume diffusion. A second job compares steady-state spectra and eigenmode residuals for a conserved three-species ring across the same providers.
 
 ## Failure and recovery drill
 

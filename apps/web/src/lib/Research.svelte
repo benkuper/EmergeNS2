@@ -4,6 +4,7 @@
   import { download } from './tools'
   import type { LabCapabilities } from './provider'
   import ResearchJobs from './ResearchJobs.svelte'
+  import Eigenmodes from './Eigenmodes.svelte'
   let {
     spec,
     restart,
@@ -240,6 +241,9 @@
             .join(' · ')}
         </p>
         <p>Eigenvalues [real, imaginary] {JSON.stringify(root.spectrum)}</p>
+        {#if root.eigenmodes}
+          <Eigenmodes ids={report.spec.model.species.map((species: { id: string }) => species.id)} modes={root.eigenmodes} />
+        {/if}
         <button disabled={!canRestart} onclick={() => restart(root.point)}>Use as starting levels</button
         >
       {/each}

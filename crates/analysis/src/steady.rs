@@ -1,3 +1,5 @@
+#[path = "eigenmodes.rs"]
+mod eigenmodes;
 #[path = "jacobian.rs"]
 mod jacobian;
 use engine::derivative;
@@ -89,14 +91,18 @@ pub fn search(s: &RunSpec, channels: &[Channel]) -> Result<Value, String> {
                 if error >= 1e-9 {
                     break;
                 }
-                let j = jac(&clean);
+                let full = jacobian.at(&clean);
+                let j = b.transpose() * &full * &b;
                 if j.iter().any(|a| !a.is_finite()) {
                     break;
                 }
-                let Some(schur) = nalgebra::linalg::Schur::try_new(j, 1e-12, 5000) else {
+                let Some(schur) = nalgebra::linalg::Schur::try_new(j.clone(), 1e-12, 5000) else {
                     break;
                 };
                 let spectrum = schur.complex_eigenvalues();
+                if !spectrum.iter().all(|value| value.is_finite()) {
+                    break;
+                }
                 let alpha = spectrum
                     .iter()
                     .map(|z| z.re)
@@ -108,8 +114,16 @@ pub fn search(s: &RunSpec, channels: &[Channel]) -> Result<Value, String> {
                 } else {
                     "marginal"
                 };
-                let modes = &b * schur.unpack().0;
-                evidence.push(json!({"point":clean.as_slice(),"residual":error,"stability":class,"spectrum":spectrum.iter().map(|z|[z.re,z.im]).collect::<Vec<_>>(),"schurBasis":modes.column_iter().map(|c|c.as_slice().to_vec()).collect::<Vec<_>>()}));
+                let subspaces = &b * schur.unpack().0;
+                let modes = eigenmodes::modes(&full, &b, &j, &spectrum);
+                evidence.push(json!({
+                    "point": clean.as_slice(),
+                    "residual": error,
+                    "stability": class,
+                    "spectrum": spectrum.iter().map(|z| [z.re,z.im]).collect::<Vec<_>>(),
+                    "schurBasis": subspaces.column_iter().map(|c| c.as_slice().to_vec()).collect::<Vec<_>>(),
+                    "eigenmodes": modes,
+                }));
                 roots.push(clean);
                 break;
             }
