@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -11,6 +12,8 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -79,6 +82,37 @@ function linuxLibraries(executables, output, env) {
   }
 }
 
+function thinMacBinary(file) {
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x86_64'
+  const architectures = exec('lipo', ['-archs', file], { encoding: 'utf8', stdio: 'pipe' }).trim()
+  if (architectures === arch) return
+  const thin = file + '.thin'
+  exec('lipo', [file, '-thin', arch, '-output', thin])
+  chmodSync(thin, statSync(file).mode & 0o777)
+  renameSync(thin, file)
+}
+
+function compactMacPostgres(root) {
+  for (const name of ['initdb', 'postgres', 'pg_ctl']) {
+    thinMacBinary(join(root, 'bin', name))
+  }
+  const library = join(root, 'lib')
+  const copies = new Map()
+  for (const entry of readdirSync(library, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.dylib')) continue
+    const file = join(library, entry.name)
+    const digest = hash(readFileSync(file))
+    const original = copies.get(digest)
+    if (original) {
+      rmSync(file)
+      symlinkSync(original, file)
+    } else {
+      copies.set(digest, entry.name)
+      thinMacBinary(file)
+    }
+  }
+}
+
 async function stageSolvers(root, work) {
   const bin = join(root, 'solver', 'bin')
   mkdirSync(bin, { recursive: true })
@@ -123,6 +157,7 @@ async function stageSolvers(root, work) {
       )
       exec('tar', ['-xf', archive, '-C', work, `${release}/bin/z3`, `${release}/LICENSE.txt`])
       copyFileSync(join(work, release, 'bin', 'z3'), z3)
+      thinMacBinary(z3)
       copyFileSync(join(work, release, 'LICENSE.txt'), join(root, 'solver', 'Z3-LICENSE.txt'))
       const prefix =
         process.env.EMERGENS_MACOS_MSOLVE_ROOT ||
@@ -192,7 +227,9 @@ export async function prepareLabArchive() {
       },
     })
     copyFileSync(join(dirname(postgresSource), 'LICENSE.md'), join(root, 'postgres', 'LICENSE.md'))
-    if (process.platform === 'linux') {
+    if (process.platform === 'darwin') {
+      compactMacPostgres(join(root, 'postgres'))
+    } else if (process.platform === 'linux') {
       const postgresRoot = join(root, 'postgres')
       const library = join(postgresRoot, 'lib')
       linuxLibraries(
