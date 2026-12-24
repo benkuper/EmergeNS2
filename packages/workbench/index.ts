@@ -12,6 +12,7 @@ export const example: RunSpec = {
   seed: '42',
   model: {
     volume: 1,
+    pulses: [],
     unit: 'µM',
     revision: 1,
     species: [species('A', 'Substrate', 10), species('B', 'Product')],
@@ -31,6 +32,9 @@ export function validate(spec: RunSpec) {
   if (new Set([...ids, ...m.reactions.map((r) => r.id)]).size !== m.species.length + m.reactions.length)
     throw Error('Duplicate ID')
   for (const s of m.species) if (!s.name.trim()) throw Error('Name required for ' + s.id)
+  for (const p of m.pulses)
+    if (!m.species.some((s) => s.id === p.speciesId && !s.fixed))
+      throw Error('Pulse requires a dynamic species')
   for (const r of m.reactions) {
     const all = [...r.left, ...r.right]
     if (!all.length || all.some((id) => !ids.has(id))) throw Error('Check species IDs in ' + r.id)

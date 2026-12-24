@@ -1,0 +1,17 @@
+import { test, expect } from '@playwright/test'
+test('multiplicity and graph survive keyboard edits and undo', async ({ page }) => {
+  await page.goto('./workbench/')
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  const left = page.getByLabel('left r1')
+  await left.fill('A + A')
+  await left.press('Tab')
+  await page.getByText('Show graph').click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect(page.getByText('A + A ⇌ B')).toBeVisible()
+  await page.getByLabel('Name A').fill('Reagent')
+  await page.getByLabel('Name A').press('Tab')
+  await page.getByText('Undo').click()
+  await expect(left).toHaveValue('A + A')
+  await page.getByText('Undo').click()
+  await expect(left).toHaveValue('A')
+})

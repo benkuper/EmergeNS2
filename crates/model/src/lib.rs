@@ -16,7 +16,15 @@ record!(Species {
     sink: f64
 });
 record!(Reaction{id:String,left:Vec<String>,right:Vec<String>,rate:f64,reverse:f64});
-record!(Model{revision:u32,unit:String,volume:f64,species:Vec<Species>,reactions:Vec<Reaction>});
+#[allow(non_snake_case)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pulse {
+    pub speciesId: String,
+    pub step: u32,
+    pub amount: f64,
+}
+record!(Model{pulses:Vec<Pulse>,revision:u32,unit:String,volume:f64,species:Vec<Species>,reactions:Vec<Reaction>});
 record!(RunSpec {
     version: u32,
     model: Model,
@@ -60,6 +68,15 @@ impl RunSpec {
             || self.seed.parse::<u64>().map(|n| n.to_string()).ok() != Some(self.seed.clone())
         {
             return Err("Check units, method, seed and limits (10M steps, 9999 samples)".into());
+        }
+        if m.pulses.len() > 1024
+            || m.pulses.iter().any(|p| {
+                p.amount < 0.
+                    || p.step == 0
+                    || !m.species.iter().any(|s| s.id == p.speciesId && !s.fixed)
+            })
+        {
+            return Err("Invalid feed".into());
         }
         let mut ids = HashSet::new();
         for s in &m.species {

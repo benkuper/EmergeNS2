@@ -39,6 +39,7 @@ const model = obj(
     volume: positive,
     species: array(species, 1, 1000),
     reactions: array(reaction),
+    pulses: array(obj({speciesId:id,step:{...integer,minimum:1},amount},'Pulse'),0,1024),
   },
   'Model',
 )

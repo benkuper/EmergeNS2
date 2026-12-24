@@ -3,7 +3,7 @@
   "model": {
     "revision": 1,
     "unit": "µM",
-    "volume": 1,
+    "pulses":[],"volume": 1,
     "species": [
       {
         "id": "A",

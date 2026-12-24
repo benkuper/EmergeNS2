@@ -1,1 +1,1 @@
-{"name":"@emergens/extension-sdk","private":true,"type":"module"}
+{"name":"@emergens/extension-sdk","private":true,"type":"module","bin":{"emergens-ext":"./cli.mjs"}}

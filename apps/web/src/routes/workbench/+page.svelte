@@ -1,4 +1,11 @@
 <script lang="ts">
+import {compileFeed} from '@core/extension-sdk/feed'
+import type {Pulse} from '@core/contracts/types'
+let proposedFeed=$state.raw<Pulse>(),feedRevision=$state(0)
+import Graph from '$lib/Graph.svelte'
+import {archive,restore,csv} from '@core/workbench/storage'
+import {inspect} from '@core/extension-sdk/loader.js'
+import {generate,fromBarrier} from '@core/workbench/generate'
 import {onMount} from 'svelte'
 import {base} from '$app/paths'
 import {Play,Undo2,Download,FolderOpen,PanelLeft,PanelRight,Network,Plus,Trash2,Pause,Square,FlaskConical} from '@lucide/svelte'
@@ -21,26 +28,71 @@ let runs=$state.raw<ResultManifest[]>([]),index=$state(0),result=$derived(runs[i
 let job=$state.raw<ReturnType<typeof start>>(),progress=$state(0),paused=$state(false),busy=$state(false)
 let script=$state(template),pending=$state.raw<Proposal>(),monitor=$state({speciesId:'B',level:5}),metric=$state('')
 let lab=$state.raw<Awaited<ReturnType<typeof discover>>>(null),remote=$state(false),token=$state('')
-let pack=$state.raw(builtin)
+let pack=$state.raw(builtin),candidate=$state.raw<Awaited<ReturnType<typeof inspect>>>()
+let lock=$state.raw<{id:string,version:string,digest:string}|null>(null)
+let installed=$state.raw<typeof candidate>(),safe=$state(false),offline=$state(false)
+let count=$state(6),density=$state(.2),seed=$state('42'),barrier=$state(2),temperature=$state(298),rateIndex=$state(0)
+let feedAmount=$state(1),feedStep=$state(1)
+let graph=$state(false),columns=$state<string[]>([])
+function activate(data:typeof candidate){
+ installed=data;pack=data??builtin
+}
+async function install(){
+ if(!candidate)return
+ try{
+ await set('installed',candidate)
+ activate(candidate);lock={id:candidate.manifest.id,version:candidate.manifest.version,digest:candidate.digest}
+ candidate=undefined;message=''
+ }catch(e){fail(e)}
+}
+function choose(id:string){
+ if(model.species.some(s=>s.id===id))selected=[id]
+ document.getElementById('edit-'+id)?.focus()
+}
+async function openFile(input:HTMLInputElement){
+ const file=input.files?.[0];input.value=''
+ if(!file)return
+ try{
+ if(file.size>64*1024*1024)throw Error('Project exceeds 64 MiB')
+ if(file.name.endsWith('.emergens')){
+ const saved=await restore(new Uint8Array(await file.arrayBuffer()))
+ load(saved.project);runs=saved.runs;columns=runs[0]?.spec.model.species.map(s=>s.id)??[]
+ }else load(JSON.parse(await file.text()))
+ }catch(e){fail(e)}
+}
+async function cacheApp(){
+ try{await navigator.serviceWorker.register(base+'/service-worker.js');await navigator.serviceWorker.ready;offline=true}catch(e){fail(e)}
+}
+function generateModel(){
+ try{const next=generate(seed,count,density);edit(s=>{s.model=next.model;s.seed=seed});selected=['S1'];monitor.speciesId='S1'}catch(e){fail(e)}
+}
 let canUndo=$state(false)
 function fail(e:unknown){message=String(e)}
 function load(p:any){
  if(p?.version!==1)throw Error('Unsupported project format')
  const next=new Journal(p.spec)
+ if(p.physics?.length)throw Error('Missing physics provider. Cannot load this model.')
+ index=0;lock=p.lock??null
+ if(lock&&lock.digest!==installed?.digest)message='Missing extension '+lock.id+' · '+lock.version+'. Install the matching ZIP to restore it.'
  if(p.monitor&&typeof p.monitor.speciesId==='string'&&Number.isFinite(p.monitor.level))monitor=p.monitor
  journal=next;spec=next.spec;selected=[spec.model.species[0].id];pending=undefined;runs=[];canUndo=false;metric='';tab='Model'
 }
 onMount(()=>{
- get('draft').then(p=>{if(p)load(p)}).catch(fail).finally(()=>ready=true)
+ safe=location.search.includes('safe')
+ offline=!!navigator.serviceWorker?.controller
+ Promise.all([get('draft'),get('installed')]).then(([p,ext])=>{
+ if(ext&&!safe)activate(ext)
+ if(p){load(p);runs=p.runs??[];columns=runs[0]?.spec.model.species.map((s:{id:string})=>s.id)??[]}
+ }).catch(fail).finally(()=>ready=true)
  discover(base).then(value=>lab=value).catch(()=>message='Lab unavailable. Local execution is ready.')
  return ()=>job?.cancel()
 })
-const project=$derived({version:1,spec,monitor})
+const project=$derived({version:1,spec,monitor,lock})
 $effect(()=>{
- if(ready){saved=false;set('draft',$state.snapshot(project)).then(()=>saved=true).catch(fail)}
+ if(ready){saved=false;set('draft',{...$state.snapshot(project),runs}).then(()=>saved=true).catch(fail)}
 })
 function edit(change:(draft:RunSpec)=>void){
- try{spec=journal.edit(change);canUndo=true;pending=undefined;message='';metric=''}
+ try{spec=journal.edit(change);canUndo=true;pending=undefined;proposedFeed=undefined;message='';metric=''}
  catch(e){fail(e);spec=structuredClone(journal.spec)}
 }
 function undo(){spec=journal.undo();canUndo=!!journal.history.length;pending=undefined;metric='';message=''}
@@ -61,16 +113,17 @@ async function run(){
  let out:ResultManifest
  if(remote&&lab)out=await trial(lab.apiBase,spec,token)
  else{job=start(spec,p=>progress=p);out=await job.result}
- runs=[out,...runs].slice(0,12);index=0;tab='Results';progress=1
+ columns=out.spec.model.species.map(s=>s.id);runs=[out,...runs].slice(0,12);index=0;tab='Results';progress=1
  }catch(e){fail(e)}finally{busy=false;job=undefined}
 }
 async function tool(id:string,text?:string){
- pending=undefined;message='';metric=''
+ pending=undefined;proposedFeed=undefined;message='';metric=''
  const snapshot=spec,selection=selected.join(',')
  try{
  const out=id==='script'?await guest(script,{model:projection(model),selectedIds:[...selected]}):await invoke(pack,id,model,[...selected],$state.snapshot(monitor),result,text)
  if(spec!==snapshot||selection!==selected.join(','))throw Error('Selection changed. Try again.')
- if(id!=='script'&&out.kind==='download')download('starting.levels.tsv',out.text)
+ if(id==='script'&&out?.kind==='core.feed.v1'){proposedFeed=compileFeed(model,out);feedRevision=model.revision}
+ else if(id!=='script'&&out.kind==='download')download('starting.levels.tsv',out.text)
  else if(id!=='script'&&out.kind==='metric')metric=out.label+' · '+(out.value===null?'Not observed':out.value+' s')
  else{apply(structuredClone(model),out,['changes.propose']);pending=out}
  }catch(e){fail(e)}
@@ -87,8 +140,10 @@ function read(event:Event,handler:(contents:string)=>void){
  <small>{saved?'Saved locally':'Local draft'}</small><div class="grow"></div>
  <button disabled={!canUndo} onclick={undo}><Undo2/>Undo</button>
  <button onclick={()=>openInput.click()}><FolderOpen/>Open</button>
- <input hidden type="file" accept=".json" bind:this={openInput} onchange={e=>read(e,t=>load(JSON.parse(t)))}/>
+ <input hidden type="file" accept=".json,.emergens" bind:this={openInput} onchange={e=>openFile(e.currentTarget)}/>
  <button onclick={()=>download('project.json',JSON.stringify(project,null,2))}><Download/>Save JSON</button>
+<button onclick={()=>archive(project,runs,lock).then(b=>download('network.emergens',b)).catch(fail)}>Archive</button>
+ <button disabled={offline} onclick={cacheApp}>{offline?'Offline ready':'Make available offline'}</button>
 </header>
 <div class="bar">
  <button aria-label="Toggle navigator" onclick={()=>left=!left}><PanelLeft/></button>
@@ -117,18 +172,29 @@ function read(event:Event,handler:(contents:string)=>void){
  <h4>Reactions · {model.reactions.length}</h4>
  {#each model.reactions as r}<button class="row" onclick={()=>tab='Model'}>{r.left.join(' + ')||'∅'} {r.reverse?'⇌':'→'} {r.right.join(' + ')||'∅'}</button>{/each}
  <hr/><h4>Runs · {runs.length}</h4>
- {#each runs as r,i}<button class={{row:true,active:tab==='Results'&&index===i}} onclick={()=>{tab='Results';index=i;metric=''}}>Rev {r.spec.model.revision} · {r.provider} · {r.spec.duration} s</button>{:else}<small>Run the model to record a trace.</small>{/each}
+ {#each runs as r,i}<button class={{row:true,active:tab==='Results'&&index===i}} onclick={()=>{tab='Results';index=i;columns=r.spec.model.species.map(s=>s.id);metric=''}}>Rev {r.spec.model.revision} · {r.provider} · {r.spec.duration} s</button>{:else}<small>Run the model to record a trace.</small>{/each}
 </aside>
 {/if}
 <article>
 {#if tab==='Model'}
  <div class="title"><h1>Model editor</h1><small>Revision {model.revision}</small></div>
  <section>
+ <div class="title"><h2>Network</h2><button onclick={()=>graph=!graph}>{graph?'Hide graph':'Show graph'}</button></div>
+ {#if graph}<Graph {model} {choose}/>{/if}
+ <details><summary>Generate a seeded network</summary>
+ <p>Chain v1 · includes each consecutive pair and samples additional forward links. Replaces the network in one edit.</p>
+ <label>Seed<input bind:value={seed}/></label>
+ <label>Species count<input type="number" bind:value={count}/></label>
+ <label>Extra link probability<input type="number" step=".1" bind:value={density}/></label>
+ <button onclick={generateModel}>Generate</button></details>
+ </section>
+ <section>
  <div class="title"><h2>Species</h2><button onclick={addSpecies}><Plus/>Species</button></div>
- <div class="scroll"><table><thead><tr><th>ID</th><th>Name</th><th>Initial · µM</th><th>Fixed</th><th></th></tr></thead><tbody>
+ <div class="scroll"><table><thead><tr><th>ID</th><th>Name</th><th>Initial · µM</th><th>Source · µM/s</th><th>Sink · /s</th><th>Fixed</th><th></th></tr></thead><tbody>
  {#each model.species as s,i}
- <tr><td><b>{s.id}</b></td><td><input aria-label={'Name '+s.id} value={s.name} onchange={e=>edit(d=>d.model.species[i].name=e.currentTarget.value)}/></td>
+ <tr><td><b>{s.id}</b></td><td><input id={'edit-'+s.id} aria-label={'Name '+s.id} value={s.name} onchange={e=>edit(d=>d.model.species[i].name=e.currentTarget.value)}/></td>
  <td><input aria-label={'Initial '+s.id} type="number" step="any" value={s.initial} onchange={e=>edit(d=>d.model.species[i].initial=e.currentTarget.valueAsNumber)}/></td>
+ {#each ['source','sink'] as k}<td><input aria-label={k+' '+s.id} type="number" step="any" value={s[k as 'source'|'sink']} onchange={e=>edit(d=>d.model.species[i][k as 'source'|'sink']=e.currentTarget.valueAsNumber)}/></td>{/each}
  <td><input aria-label={'Fixed '+s.id} type="checkbox" checked={s.fixed} onchange={e=>edit(d=>d.model.species[i].fixed=e.currentTarget.checked)}/></td>
  <td><button aria-label={'Remove '+s.id} onclick={()=>edit(d=>d.model.species.splice(i,1))}><Trash2/></button></td></tr>
  {/each}</tbody></table></div>
@@ -138,30 +204,64 @@ function read(event:Event,handler:(contents:string)=>void){
  {#each model.reactions as r,i}
  <tr><td><b>{r.id}</b></td>
  {#each ['left','right'] as k}
- <td><input aria-label={k+' '+r.id} value={(k==='left'?r.left:r.right).join(' + ')} onchange={e=>edit(d=>d.model.reactions[i][k as 'left'|'right']=side(e.currentTarget.value))}/></td>
+ <td><input id={k==='left'?'edit-'+r.id:undefined} aria-label={k+' '+r.id} value={(k==='left'?r.left:r.right).join(' + ')} onchange={e=>edit(d=>d.model.reactions[i][k as 'left'|'right']=side(e.currentTarget.value))}/></td>
  {/each}
  {#each ['rate','reverse'] as k}<td><input aria-label={k+' '+r.id} type="number" step="any" value={r[k as 'rate'|'reverse']} onchange={e=>edit(d=>d.model.reactions[i][k as 'rate'|'reverse']=e.currentTarget.valueAsNumber)}/></td>{/each}
  <td><button aria-label={'Remove '+r.id} onclick={()=>edit(d=>d.model.reactions.splice(i,1))}><Trash2/></button></td></tr>
  {/each}</tbody></table></div>
- <p>Use species IDs separated by +. Repeat an ID for each molecule. A blank side represents the environment.</p></section>
+ <p>Use species IDs separated by +. Repeat an ID for each molecule. A blank side represents the environment.</p>
+ <details><summary>Derive forward rate from activation energy</summary>
+ <p>Arrhenius conversion with unit prefactor in the channel’s rate units. Replaces the forward rate.</p>
+ <label>Reaction<select bind:value={rateIndex}>{#each model.reactions as r,i}<option value={i}>{r.id}</option>{/each}</select></label>
+ <label>Barrier · kJ/mol<input type="number" bind:value={barrier}/></label>
+ <label>Temperature · K<input type="number" bind:value={temperature}/></label>
+ <button onclick={()=>edit(s=>s.model.reactions[rateIndex].rate=fromBarrier(barrier,temperature))}>Convert to rate</button>
+ </details></section>
+ <section><details><summary>Scheduled feeds · {model.pulses.length}</summary>
+ <p>Apply to the first selected species after a step, before recording.</p>
+ <label>Step number<input type="number" bind:value={feedStep}/></label>
+ <label>Amount · µM<input type="number" bind:value={feedAmount}/></label>
+ <button onclick={()=>edit(s=>s.model.pulses.push({speciesId:selected[0],step:feedStep,amount:feedAmount}))}>Add pulse</button>
+ {#each model.pulses as p,i}<button onclick={()=>edit(s=>s.model.pulses.splice(i,1))}>Remove {p.speciesId} +{p.amount} at step {p.step}</button>{/each}
+ </details></section>
 {:else if tab==='Results'}
  <h1>Concentrations</h1>
  {#if result}
  <section><h2>{result.provider} · revision {result.spec.model.revision}</h2><Plot {result}/></section>
- <section><h2>Recorded samples</h2><div class="scroll"><table><thead><tr><th>Time · s</th>{#each result.spec.model.species as s}<th>{s.name} · µM</th>{/each}</tr></thead><tbody>
+ <section><h2>Recorded samples</h2><div class="title">
+ {#each result.spec.model.species as s}<label><input type="checkbox" value={s.id} bind:group={columns}/>{s.id}</label>{/each}
+ <button disabled={!columns.length} onclick={()=>download('trace.csv',csv(result,columns))}>Export CSV</button></div><div class="scroll"><table><thead><tr><th>Time · s</th>{#each result.spec.model.species as s}<th>{s.name} · µM</th>{/each}</tr></thead><tbody>
  {#each result.t.slice(0,100) as t,i}<tr><td>{+t.toPrecision(6)}</td>{#each result.values as col}<td>{+col[i].toPrecision(6)}</td>{/each}</tr>{/each}
  </tbody></table></div><small>Showing {Math.min(100,result.t.length)} of {result.t.length} samples</small></section>
  {:else}<section>Run a simulation to view its trajectory.</section>{/if}
 {:else}
  <h1>Extensions</h1>
+ <section>
+ {#if safe}<strong>Safe mode · third-party packages disabled</strong>
+ {:else}
+ <label>Install a local ZIP<input type="file" accept=".zip" onchange={async e=>{
+ const input=e.currentTarget,file=input.files?.[0];input.value=''
+ if(!file)return
+ try{candidate=undefined;if(file.size>4194304)throw Error('Package too large');candidate=await inspect(new Uint8Array(await file.arrayBuffer()))}catch(e){fail(e)}
+ }}/></label>
+ {#if candidate}
+ <p>Review {candidate.manifest.id} · {candidate.manifest.version}</p>
+ <pre>{candidate.digest}</pre>
+ {#each candidate.manifest.contributions as c}<p>{c.title} · {c.permissions.join(', ')}</p>{/each}
+ <button onclick={install}>Approve and install</button><button onclick={()=>candidate=undefined}>Decline</button>
+ {/if}
+ {#if installed}<button onclick={()=>{activate(undefined);set('installed',null).catch(fail);lock=null}}>Disable installed package</button>{/if}
+ {/if}</section>
  <section><h2>Selection command</h2><p>Share species IDs, starting values and selected IDs with this isolated script. Review changes before applying.</p>
  <textarea aria-label="Script" bind:value={script}></textarea><button class="primary" onclick={()=>tool('script')}>Preview edits</button>
  </section>
+ {#if proposedFeed&&feedRevision===model.revision}<section><h2>Proposed feed</h2><p>{proposedFeed.speciesId} +{proposedFeed.amount} µM at step {proposedFeed.step}</p>
+ <button onclick={()=>{edit(s=>s.model.pulses.push(proposedFeed!));proposedFeed=undefined}}>Apply feed</button></section>{/if}
  {#if pending}<section><h2>Proposed starting levels</h2>
  {#each pending.ops as op}<p>{op.speciesId} · {model.species.find(s=>s.id===op.speciesId)?.initial} → {op.value} µM</p>{/each}
  <button class="primary" onclick={()=>edit(d=>apply(d.model,pending!,['changes.propose']))}>Apply changes</button><button onclick={()=>pending=undefined}>Discard</button>
  </section>{/if}
- <section><h2>{pack.manifest.id} · {pack.manifest.version}</h2>
+ {#if !lock||lock.digest===installed?.digest}<section><h2>{pack.manifest.id} · {pack.manifest.version}</h2>
  <div class="actions">{#each pack.manifest.contributions as c}
  {#if c.kind==='importer'}<label>{c.title}<input type="file" accept=".tsv" onchange={e=>read(e,t=>tool(c.id,t))}/></label>
  {:else if c.kind==='item'}<div><h3>{pack.schema.title}</h3>
@@ -169,7 +269,7 @@ function read(event:Event,handler:(contents:string)=>void){
  <label>Threshold · µM<input aria-label="Threshold" type="number" min={pack.schema.properties.level.minimum} bind:value={monitor.level}/></label></div>
  {:else}<button onclick={()=>tool(c.id)}>{c.title}</button>{/if}
  {/each}</div>{#if metric}<p>{metric}</p>{/if}
- </section>
+ </section>{:else}<p>Package unavailable. Monitor settings are preserved.</p>{/if}
 {/if}
 </article>
 {#if right}

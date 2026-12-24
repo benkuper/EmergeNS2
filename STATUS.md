@@ -6,11 +6,11 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 |---|---|---:|---:|
 | M0 · Foundations | ████████░░ | 80% | 4 / 5 |
 | M1 · Working demo | ██████████ | 100% | 6 / 6 |
-| M2 · Static preview | ░░░░░░░░░░ | 0% | 0 / 8 |
+| M2 · Static preview | ██████████ | 100% | 8 / 8 |
 | M3 · Research tools | ░░░░░░░░░░ | 0% | 0 / 6 |
 | M4 · Lab deployment | ░░░░░░░░░░ | 0% | 0 / 6 |
 | M5 · Scientific parity | ░░░░░░░░░░ | 0% | 0 / 9 |
-| **Overall** | ███░░░░░░░ | 25% | 10 / 40 |
+| **Overall** | █████░░░░░ | 45% | 18 / 40 |
 
 See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 
@@ -27,14 +27,14 @@ See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 | EN-09 | Passed | Script preview, apply and undo plus persisted schema-based threshold tested in browser. |
 | EN-10 | Passed | Five public design-kit contributions with sandboxed handlers. Fixture checks and browser monitor passed. |
 | EN-11 | Passed | Axum /api/v1/trial accepts authorized RunSpec. Rust HTTP service test compares native values and denies invalid token. |
-| EN-12 | Planned | — |
-| EN-13 | Planned | — |
-| EN-14 | Planned | — |
-| EN-15 | Planned | — |
-| EN-16 | Planned | — |
-| EN-17 | Planned | — |
-| EN-18 | Planned | — |
-| EN-19 | Planned | — |
+| EN-12 | Passed | Keyboard edits, graph, multiplicity and undo in e2e/graph.spec.ts. |
+| EN-13 | Passed | Rust kinetics tests cover mass balance, repeated IDs, chemostats and flows. Arrhenius converter tested. |
+| EN-14 | Passed | Deterministic chain generator with seeded density. Vitest verifies digest replay. |
+| EN-15 | Passed | IndexedDB draft and checked f64 archive tested in fresh browser with absent package. Bounded storage only. |
+| EN-16 | Passed | Selected CSV columns are chunked with units and trace revision. Portable fixture compares exact values. |
+| EN-17 | Passed | SDK pack and inspect, grant review, disable, offline installation and safe mode tested. |
+| EN-18 | Passed | Feed expression compiler and standard pulse equivalence tested. Unknown physics refused. |
+| EN-19 | Passed | Offline Chromium workflow passed. Installation and reproduction guide in docs/extensions.md. Preview only. |
 | EN-20 | Planned | — |
 | EN-21 | Planned | — |
 | EN-22 | Planned | — |

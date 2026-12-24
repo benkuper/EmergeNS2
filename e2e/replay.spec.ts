@@ -15,7 +15,7 @@ test('cancel and reproduce a saved trace', async ({ page }) => {
   await click('Run')
   await click('Stop')
   await expect(page.getByRole('alert')).toContainText('Cancelled')
-  await page.locator('input[accept=".json"]').setInputFiles(file)
+  await page.locator('input[accept=".json,.emergens"]').setInputFiles(file)
   await expect(page.getByLabel('Steps per sample')).toHaveValue('5')
   await click('Run')
   await expect(page.locator('.uplot')).toBeVisible()

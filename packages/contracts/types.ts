@@ -44,6 +44,11 @@ export interface Model {
    * @maxItems 10000
    */
   reactions: Reaction[];
+  /**
+   * @minItems 0
+   * @maxItems 1024
+   */
+  pulses: Pulse[];
 }
 export interface Species {
   id: string;
@@ -67,6 +72,11 @@ export interface Reaction {
   right: string[];
   rate: number;
   reverse: number;
+}
+export interface Pulse {
+  speciesId: string;
+  step: number;
+  amount: number;
 }
 export type Contribution = {
   [k: string]: unknown;

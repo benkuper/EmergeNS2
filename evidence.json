@@ -42,5 +42,37 @@
   "EN-11": {
     "done": true,
     "note": "Axum /api/v1/trial accepts authorized RunSpec. Rust HTTP service test compares native values and denies invalid token."
+  },
+  "EN-12": {
+    "done": true,
+    "note": "Keyboard edits, graph, multiplicity and undo in e2e/graph.spec.ts."
+  },
+  "EN-13": {
+    "done": true,
+    "note": "Rust kinetics tests cover mass balance, repeated IDs, chemostats and flows. Arrhenius converter tested."
+  },
+  "EN-14": {
+    "done": true,
+    "note": "Deterministic chain generator with seeded density. Vitest verifies digest replay."
+  },
+  "EN-15": {
+    "done": true,
+    "note": "IndexedDB draft and checked f64 archive tested in fresh browser with absent package. Bounded storage only."
+  },
+  "EN-16": {
+    "done": true,
+    "note": "Selected CSV columns are chunked with units and trace revision. Portable fixture compares exact values."
+  },
+  "EN-17": {
+    "done": true,
+    "note": "SDK pack and inspect, grant review, disable, offline installation and safe mode tested."
+  },
+  "EN-18": {
+    "done": true,
+    "note": "Feed expression compiler and standard pulse equivalence tested. Unknown physics refused."
+  },
+  "EN-19": {
+    "done": true,
+    "note": "Offline Chromium workflow passed. Installation and reproduction guide in docs/extensions.md. Preview only."
   }
 }

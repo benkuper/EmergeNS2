@@ -5,6 +5,7 @@ pub struct Run {
     state: Vec<f64>,
     dx: Vec<f64>,
     pub steps: u64,
+    pulses: std::collections::BTreeMap<u64, Vec<(usize, f64)>>,
     pub time: f64,
 }
 pub fn derivative(spec: &RunSpec, channels: &[Channel], x: &[f64], dx: &mut [f64]) {
@@ -31,6 +32,17 @@ impl Run {
         let channels = spec.compile()?;
         let state: Vec<_> = spec.model.species.iter().map(|s| s.initial).collect();
         let dx = vec![0.; state.len()];
+        let mut pulses = std::collections::BTreeMap::new();
+        for p in &spec.model.pulses {
+            pulses.entry(p.step as u64).or_insert_with(Vec::new).push((
+                spec.model
+                    .species
+                    .iter()
+                    .position(|s| s.id == p.speciesId)
+                    .unwrap(),
+                p.amount,
+            ));
+        }
         let out = Manifest {
             spec,
             provider: provider.into(),
@@ -45,6 +57,7 @@ impl Run {
             state,
             dx,
             steps: 0,
+            pulses,
             time: 0.,
         })
     }
@@ -67,6 +80,14 @@ impl Run {
             }
             self.time = next;
             self.steps += 1;
+            if let Some(changes) = self.pulses.remove(&self.steps) {
+                for (i, a) in changes {
+                    self.state[i] += a;
+                    if !self.state[i].is_finite() {
+                        return Err("Pulse overflow".into());
+                    }
+                }
+            }
             if self.steps % s.every as u64 == 0 || next >= s.duration {
                 self.out.t.push(next);
                 for (col, v) in self.out.values.iter_mut().zip(&self.state) {

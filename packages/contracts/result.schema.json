@@ -118,6 +118,36 @@
               },
               "minItems": 0,
               "maxItems": 10000
+            },
+            "pulses": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "title": "Pulse",
+                "properties": {
+                  "speciesId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "speciesId",
+                  "step",
+                  "amount"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 1024
             }
           },
           "additionalProperties": false,
@@ -126,7 +156,8 @@
             "unit",
             "volume",
             "species",
-            "reactions"
+            "reactions",
+            "pulses"
           ]
         },
         "method": {
