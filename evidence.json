@@ -73,7 +73,7 @@
   },
   "EN-19": {
     "done": true,
-    "note": "[Preview downloads](README.md#build-preview-downloads) exercised from ZIP at the domain root and /EmergeNS2/ in Chromium. Offline package workflow passed."
+    "note": "Root and nested ZIPs and the offline package workflow passed. [Published startup measurements](docs/support.md#published-workbench-startup) check the same-origin static workflow."
   },
   "EN-20": {
     "done": true,

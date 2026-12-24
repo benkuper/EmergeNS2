@@ -27,6 +27,12 @@ On the recorded Windows host, the 100-species chain median was 4.435 ms native, 
 
 The [lab drill](lab.md#failure-and-recovery-drill) checks a failed PostgreSQL write during batch publication. It checks recovery, checksum, cursor replay and retention. Run `node apps/web/check-storage.mjs` after installing Chromium to exercise a real origin quota override and an injected IndexedDB commit failure. Both checks verify the previous draft and its chunks survive, the failed save leaves no extra chunks, and a retry succeeds once capacity is available. These checks use a disposable browser profile. The CI lab exercises an isolated, full 1 MiB output filesystem. It leaves the main database volume available.
 
+### Published workbench startup
+
+Run `node scripts/measure-startup.mjs https://benkuper.github.io/EmergeNS2/ startup.json` after installing Chromium. The script starts ten fresh contexts with a 20 Mbps link and 50 ms added latency. It measures from navigation to an editable starting concentration and actionable Run control. HTTP cache and service workers are disabled. The measurement does not control upstream caches or system DNS.
+
+The [published measurements](review/startup.json) use Chromium on the Windows reference laptop. The latest run measured a median of 508 ms and p95 of 662 ms. An earlier set measured 510 ms median and 3,503 ms p95, above the 3 s startup target. With ten trials the nearest-rank p95 is the slowest sample. Neither set saw API or third-party requests. These measurements cover the reference laptop. The physical low-memory device check remains open.
+
 ### Event dependency benchmark
 
 The event simulator caches propensities for channels whose reactants stay unchanged. It recomputes affected channels and sums the cumulative hazards in the original order before a draw. Run `node scripts/benchmark-ssa.mjs PATH_TO_V0_7_CHECKOUT` to compare with the prior preview. The check uses 400 species, 400 directed channels and 6,403 events. On the recorded Windows reference machine, the median integration time fell from 3.04 ms to 1.55 ms across 20 measured runs. The p95 was 3.08 ms before and 2.35 ms after. The reported input digest, final state and event counts matched. A separate checkpoint test compares all 80 channel IDs, jump times and samples against a v0.7.0-preview reference that includes repeated reactants, a chemostat and external flows.

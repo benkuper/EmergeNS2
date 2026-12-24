@@ -1,0 +1,152 @@
+[
+  {
+    "deploymentCommit": "b6caca3f31cbcae518d0eb1abbf423bb27001f4a",
+    "workbench": "https://benkuper.github.io/EmergeNS2/workbench/",
+    "recordedAt": "2026-12-24T18:11:55.237Z",
+    "browser": {
+      "name": "Chromium",
+      "version": "149.0.7827.55"
+    },
+    "host": {
+      "platform": "win32",
+      "architecture": "x64",
+      "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+      "memoryGiB": 31
+    },
+    "link": {
+      "megabitsPerSecond": 20,
+      "latencyMs": 50
+    },
+    "cache": "Fresh context with HTTP cache disabled and service workers blocked",
+    "observation": "Navigation through saved draft, visible starting concentration and actionable Run control",
+    "medianMs": 510,
+    "p95Ms": 3503,
+    "runs": [
+      {
+        "editableMs": 3503,
+        "requests": 19
+      },
+      {
+        "editableMs": 499,
+        "requests": 19
+      },
+      {
+        "editableMs": 515,
+        "requests": 19
+      },
+      {
+        "editableMs": 528,
+        "requests": 19
+      },
+      {
+        "editableMs": 551,
+        "requests": 19
+      },
+      {
+        "editableMs": 490,
+        "requests": 19
+      },
+      {
+        "editableMs": 507,
+        "requests": 19
+      },
+      {
+        "editableMs": 501,
+        "requests": 19
+      },
+      {
+        "editableMs": 501,
+        "requests": 19
+      },
+      {
+        "editableMs": 513,
+        "requests": 19
+      }
+    ]
+  },
+  {
+    "deploymentCommit": "791d4cd0f736344fecbfc073c2903db5ea0b6eb0",
+    "workbench": "https://benkuper.github.io/EmergeNS2/workbench/",
+    "recordedAt": "2026-12-24T18:13:10.500Z",
+    "browser": {
+      "name": "Chromium",
+      "version": "149.0.7827.55"
+    },
+    "host": {
+      "platform": "win32",
+      "architecture": "x64",
+      "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+      "memoryGiB": 31
+    },
+    "link": {
+      "megabitsPerSecond": 20,
+      "latencyMs": 50
+    },
+    "cache": "Fresh context with HTTP cache disabled and service workers blocked",
+    "observation": "Navigation through saved draft, visible starting concentration and actionable Run control",
+    "medianMs": 508,
+    "p95Ms": 662,
+    "runs": [
+      {
+        "domReadyMs": 457,
+        "draftReadyMs": 619,
+        "editableMs": 662,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 195,
+        "draftReadyMs": 438,
+        "editableMs": 482,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 199,
+        "draftReadyMs": 443,
+        "editableMs": 513,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 206,
+        "draftReadyMs": 448,
+        "editableMs": 510,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 196,
+        "draftReadyMs": 448,
+        "editableMs": 497,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 200,
+        "draftReadyMs": 446,
+        "editableMs": 513,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 199,
+        "draftReadyMs": 443,
+        "editableMs": 488,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 197,
+        "draftReadyMs": 444,
+        "editableMs": 506,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 205,
+        "draftReadyMs": 448,
+        "editableMs": 517,
+        "requests": 19
+      },
+      {
+        "domReadyMs": 198,
+        "draftReadyMs": 441,
+        "editableMs": 500,
+        "requests": 19
+      }
+    ]
+  }
+]
