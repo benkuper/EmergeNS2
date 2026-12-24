@@ -179,6 +179,16 @@ async function stageSolvers(root, work) {
         const links = exec('otool', ['-L', path], { encoding: 'utf8', stdio: 'pipe' })
         if (/^\s*\/(opt\/homebrew|usr\/local)\//m.test(links))
           throw Error(`The bundled library still points at Homebrew: ${path}\n${links}`)
+
+        // dylibbundler can rewrite several source paths to one path that dyld rejects as a duplicate.
+        const commands = exec('otool', ['-l', path], { encoding: 'utf8', stdio: 'pipe' })
+        const rpaths = new Set()
+        for (const [, rpath] of commands.matchAll(
+          /cmd LC_RPATH\n\s*cmdsize \d+\n\s*path (.+) \(offset \d+\)/g,
+        )) {
+          if (rpaths.has(rpath)) exec('install_name_tool', ['-delete_rpath', rpath, path])
+          rpaths.add(rpath)
+        }
         exec('codesign', ['--force', '--sign', '-', path])
       }
     } else {
