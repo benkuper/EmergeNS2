@@ -27,25 +27,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - name: Build msolve for Intel Macs
-        run: |
-          brew install autoconf automake libtool flint gmp mpfr dylibbundler
-          cd "$RUNNER_TEMP"
-          curl --fail --location --retry 3 -o msolve.tar.gz \
-            https://github.com/algebraic-solving/msolve/archive/refs/tags/v0.12.0.tar.gz
-          echo '59d2b3d6e9cc44e37c0fd2d9c545a2a56b0938fa0e59efade70c0584d3c6b7ba  msolve.tar.gz' | shasum -a 256 -c
-          tar -xzf msolve.tar.gz
-          cd msolve-0.12.0
-          ./autogen.sh
-          # The Lab uses msolve's default of one worker thread.
-          CPPFLAGS="-I$(brew --prefix)/include" LDFLAGS="-L$(brew --prefix)/lib" \
-            ./configure --disable-openmp --prefix="$RUNNER_TEMP/msolve"
-          make -j"$(sysctl -n hw.logicalcpu)"
-          make install
-          echo "EMERGENS_MACOS_MSOLVE_ROOT=$RUNNER_TEMP/msolve" >> "$GITHUB_ENV"
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: bash scripts/build-macos-msolve.sh "$RUNNER_TEMP/msolve"
       - run: pnpm install --frozen-lockfile
       - run: pnpm package:desktop --lab-only
+        env:
+          EMERGENS_MACOS_MSOLVE_ROOT: ${{ runner.temp }}/msolve
       - uses: actions/upload-artifact@v4
         with:
           name: mac-intel-lab
@@ -67,9 +53,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils xvfb z3 msolve
       - if: runner.os == 'macOS'
-        run: brew install msolve dylibbundler
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
+        name: Build msolve for Apple Silicon
+        run: bash scripts/build-macos-msolve.sh "$RUNNER_TEMP/msolve"
       - if: runner.os == 'macOS'
         uses: actions/download-artifact@v4
         with:
@@ -97,6 +82,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: pnpm package:desktop
         env:
+          EMERGENS_MACOS_MSOLVE_ROOT: ${{ runner.temp }}/msolve
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}

@@ -49,7 +49,8 @@ def solver_versions(env):
             if version.is_file():
                 versions[name] = version.read_text().strip()
                 continue
-        raise RuntimeError(f"Could not read the {name} version")
+        detail = result.stdout.strip()
+        raise RuntimeError(f"Could not read the {name} version (exit {result.returncode}): {detail}")
     return versions
 
 
