@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -201,7 +202,17 @@ export async function prepareLabArchive() {
     await stageSolvers(root, work)
 
     const archive = join(work, 'lab.tar.xz')
-    exec('tar', ['-cJf', archive, '-C', root, 'postgres', 'python', 'solver'])
+    const directories = ['postgres', 'python', 'solver']
+    const sevenZip = join(process.env.ProgramFiles ?? 'C:\\Program Files', '7-Zip', '7z.exe')
+    if (process.platform === 'win32' && existsSync(sevenZip)) {
+      // Windows Server's system tar can create a tar archive but may lack XZ support.
+      const plainTar = join(work, 'lab.tar')
+      const tarExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+      exec(tarExe, ['-cf', plainTar, '-C', root, ...directories])
+      exec(sevenZip, ['a', '-txz', '-mx=6', archive, plainTar])
+    } else {
+      exec('tar', ['-cJf', archive, '-C', root, ...directories])
+    }
     const filename = `lab-${hash(readFileSync(archive)).slice(0, 16)}.tar.xz`
     renameSync(archive, join(output, filename))
     writeFileSync(join(output, 'archive.txt'), filename + '\n')
