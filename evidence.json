@@ -18,5 +18,29 @@
   "EN-05": {
     "done": true,
     "note": "Wasm and native traces matched. Euler refinement and analytical tolerance passed."
+  },
+  "EN-06": {
+    "done": true,
+    "note": "Journal tests reject partial, unauthorized and stale proposals and preserve undo."
+  },
+  "EN-07": {
+    "done": true,
+    "note": "Disposable Wasm worker. Cancellation and rerun tested in e2e/replay.spec.ts."
+  },
+  "EN-08": {
+    "done": true,
+    "note": "Playwright edits rate, saves JSON, reloads and compares recorded values."
+  },
+  "EN-09": {
+    "done": true,
+    "note": "Script preview, apply and undo plus persisted schema-based threshold tested in browser."
+  },
+  "EN-10": {
+    "done": true,
+    "note": "Five public design-kit contributions with sandboxed handlers. Fixture checks and browser monitor passed."
+  },
+  "EN-11": {
+    "done": true,
+    "note": "Axum /api/v1/trial accepts authorized RunSpec. Rust HTTP service test compares native values and denies invalid token."
   }
 }
