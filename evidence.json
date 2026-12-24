@@ -145,7 +145,7 @@
   },
   "EN-37": {
     "done": true,
-    "note": "[Escape study](docs/analysis.md) streams cumulative histograms. Reordered trial ranges, censoring, endpoint bins and cancellation tested."
+    "note": "[Escape study](docs/analysis.md) streams cumulative histograms. [Durable lab studies](docs/lab.md#durable-research-studies) replay counts and use the same indexed seeds as native shards."
   },
   "EN-38": {
     "done": false,

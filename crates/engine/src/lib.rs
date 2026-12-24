@@ -1,6 +1,7 @@
 use model::{Channel, Manifest, RunSpec};
 mod random;
 use sha2::{Digest, Sha256};
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub fn input_digest(s: &RunSpec) -> String {
     let mut copy = s.clone();
     copy.model.revision = 0;
@@ -109,7 +110,7 @@ impl Run {
             .into(),
             spec,
             provider: provider.into(),
-            engine: env!("CARGO_PKG_VERSION").into(),
+            engine: VERSION.into(),
             termination: "running".into(),
             t: vec![0.],
             values: state.iter().map(|&v| vec![v / scale]).collect(),

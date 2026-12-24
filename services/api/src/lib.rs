@@ -1,3 +1,4 @@
+pub mod study;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
@@ -20,7 +21,7 @@ pub async fn database() -> PgPool {
     db
 }
 pub async fn claim(pool: &PgPool) -> Result<Option<(String, i32, Value)>, sqlx::Error> {
-    let r=sqlx::query("UPDATE jobs SET state='running',attempt=attempt+1,progress=0,lease=now()+interval '30 seconds'
+    let r=sqlx::query("UPDATE jobs SET state='running',attempt=attempt+1,progress=0,partial=NULL,lease=now()+interval '30 seconds'
  WHERE id=(SELECT id FROM jobs WHERE (state='queued' OR (state='running' AND lease<now())) AND attempt<3 AND expires>now() ORDER BY created FOR UPDATE SKIP LOCKED LIMIT 1)
  RETURNING id,attempt,spec").fetch_optional(pool).await?;
     Ok(r.map(|r| (r.get("id"), r.get("attempt"), r.get("spec"))))
@@ -38,6 +39,9 @@ pub async fn perform(
     attempt: i32,
     value: Value,
 ) -> Result<bool, sqlx::Error> {
+    if value.get("request").is_some() {
+        return study::perform(pool, id, attempt, value).await;
+    }
     let start = Instant::now();
     let mut last = start;
     let batch = value.is_array();
@@ -91,22 +95,45 @@ pub async fn perform(
             }
         }
     }
-    let (state, reason, manifest, bytes) = if let Some(e) = failure {
-        ("failed", Some(e), None, None)
+    let output = if let Some(error) = failure {
+        Err(error)
     } else {
-        (
-            "completed",
-            None,
+        Ok((
             if batch {
-                Some(Value::Array(manifest))
+                Value::Array(manifest)
             } else {
-                manifest.pop()
+                manifest.pop().unwrap_or(Value::Null)
             },
-            Some(bytes),
-        )
+            bytes,
+        ))
+    };
+    publish(pool, id, attempt, output).await
+}
+
+async fn renew(pool: &PgPool, id: &str, attempt: i32) -> Result<bool, sqlx::Error> {
+    let update = sqlx::query(
+        "UPDATE jobs SET lease=now()+interval '30 seconds'
+        WHERE id=$1 AND attempt=$2 AND state='running' AND lease>now() AND expires>now()",
+    )
+    .bind(id)
+    .bind(attempt)
+    .execute(pool)
+    .await?;
+    Ok(update.rows_affected() == 1)
+}
+
+async fn publish(
+    pool: &PgPool,
+    id: &str,
+    attempt: i32,
+    output: Result<(Value, Vec<u8>), String>,
+) -> Result<bool, sqlx::Error> {
+    let (state, reason, manifest, bytes) = match output {
+        Err(e) => ("failed", Some(e), None, None),
+        Ok((manifest, bytes)) => ("completed", None, Some(manifest), Some(bytes)),
     };
     let sha = bytes.as_ref().map(|b| format!("{:x}", Sha256::digest(b)));
-    let result=sqlx::query("UPDATE jobs SET state=$3,reason=$4,manifest=$5,artifact=$6,checksum=$7,progress=1,lease=NULL WHERE id=$1 AND attempt=$2 AND state='running' AND lease>now() AND expires>now()")
+    let result=sqlx::query("UPDATE jobs SET state=$3,reason=$4,manifest=$5,artifact=$6,checksum=$7,partial=NULL,progress=1,lease=NULL WHERE id=$1 AND attempt=$2 AND state='running' AND lease>now() AND expires>now()")
  .bind(id).bind(attempt).bind(state).bind(reason).bind(manifest).bind(bytes).bind(sha).execute(pool).await?;
     Ok(result.rows_affected() == 1)
 }

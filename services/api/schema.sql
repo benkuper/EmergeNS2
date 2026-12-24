@@ -21,10 +21,14 @@ CREATE TABLE IF NOT EXISTS events(
  state text NOT NULL,
  progress float8 NOT NULL
 );
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS partial jsonb;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS partial jsonb;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS attempt integer NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS job_events ON events(job,seq);
 CREATE OR REPLACE FUNCTION notify_event() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
- INSERT INTO events(job,state,progress) VALUES (NEW.id,NEW.state,NEW.progress);
+ INSERT INTO events(job,state,progress,attempt,partial)
+ VALUES (NEW.id,NEW.state,NEW.progress,NEW.attempt,CASE WHEN NEW.state='running' THEN NEW.partial END);
  RETURN NEW;
 END $$;
 CREATE OR REPLACE TRIGGER changed AFTER INSERT OR UPDATE OF state,progress ON jobs

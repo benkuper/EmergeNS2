@@ -28,7 +28,7 @@ fn unavailable(_: sqlx::Error) -> StatusCode {
 }
 async fn capabilities() -> Json<Value> {
     Json(
-        json!({"protocolMajor":1,"methods":["euler","noise","ssa"],"providerId":"lab","retentionHours":24,"maxActive":2,"maxWallSeconds":120,"durable":true,"maxBatch":4}),
+        json!({"protocolMajor":1,"methods":["euler","noise","ssa"],"providerId":"lab","retentionHours":24,"maxActive":2,"maxWallSeconds":120,"durable":true,"maxBatch":4,"studies":["escape","path","steady","cores"],"maxEscapeTrials":2048}),
     )
 }
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -36,6 +36,7 @@ async fn capabilities() -> Json<Value> {
 enum Submission {
     One(model::RunSpec),
     Batch(Vec<model::RunSpec>),
+    Study(api::study::Study),
 }
 async fn submit(
     State(lab): State<Lab>,
@@ -51,6 +52,12 @@ async fn submit(
     let specs = match &input {
         Submission::One(s) => std::slice::from_ref(s),
         Submission::Batch(v) => v.as_slice(),
+        Submission::Study(study) => {
+            study
+                .validate()
+                .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+            std::slice::from_ref(&study.spec)
+        }
     };
     if specs.is_empty() || specs.len() > 4 {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
@@ -116,7 +123,7 @@ async fn status(
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Response<Json<Value>> {
-    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'reason',reason,'created',created,'expires',expires,'method',coalesce(spec->>'method','batch'),'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE owner=$1 AND id=$2 AND expires>now()")
+    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'partial',CASE WHEN state='running' THEN partial END,'reason',reason,'created',created,'expires',expires,'method',coalesce(spec->>'method',spec#>>'{request,kind}','batch'),'chunk',CASE WHEN spec ? 'request' THEN 'evidence' ELSE 'samples' END,'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE owner=$1 AND id=$2 AND expires>now()")
  .bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 async fn result(
@@ -126,8 +133,26 @@ async fn result(
 ) -> Response<Json<Value>> {
     sqlx::query_scalar("SELECT manifest FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed'").bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
-async fn chunk(State(lab): State<Lab>, h: HeaderMap, Path(id): Path<String>) -> Response<Vec<u8>> {
-    sqlx::query_scalar("SELECT artifact FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed'").bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.ok_or(StatusCode::NOT_FOUND)
+async fn chunk(
+    State(lab): State<Lab>,
+    h: HeaderMap,
+    Path((id, part)): Path<(String, String)>,
+) -> Response<([(&'static str, &'static str); 1], Vec<u8>)> {
+    if part != "samples" && part != "evidence" {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let bytes: Vec<u8> = sqlx::query_scalar("SELECT artifact FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed' AND (spec ? 'request')=$3").bind(auth(&lab,&h)?).bind(id).bind(part=="evidence").fetch_optional(&lab.db).await.map_err(unavailable)?.ok_or(StatusCode::NOT_FOUND)?;
+    Ok((
+        [(
+            "Content-Type",
+            if part == "evidence" {
+                "application/json"
+            } else {
+                "application/octet-stream"
+            },
+        )],
+        bytes,
+    ))
 }
 async fn cancel(
     State(lab): State<Lab>,
@@ -183,7 +208,7 @@ async fn events(
             // Read the current state and event window in a single snapshot.
             // A second query could race a commit and skip its final event.
             let Ok(rows) = sqlx::query(
-                "SELECT j.state AS current_state, e.seq, e.state, e.progress
+                "SELECT j.state AS current_state, e.seq, e.state, e.progress, e.attempt, e.partial
                  FROM jobs j LEFT JOIN events e ON e.job=j.id AND e.seq>$3
                  WHERE j.id=$1 AND j.owner=$2 AND j.expires>now()
                  ORDER BY e.seq LIMIT 100"
@@ -201,7 +226,8 @@ async fn events(
                 };
                 after = seq;
                 let state: String = r.get("state");
-                let data = json!({"state": state, "progress": r.get::<f64,_>("progress")});
+                let mut data = json!({"state": state, "progress": r.get::<f64,_>("progress"),"attempt":r.get::<i32,_>("attempt")});
+                if let Some(summary)=r.get::<Option<Value>,_>("partial"){data["partial"]=summary;}
                 yield Ok(Event::default().id(after.to_string()).data(data.to_string()));
                 if !matches!(state.as_str(), "queued" | "running") {
                     return;
@@ -221,7 +247,7 @@ fn app(lab: Lab) -> Router {
         .route("/api/v1/jobs/{id}", get(status).delete(delete))
         .route("/api/v1/jobs/{id}/cancel", post(cancel))
         .route("/api/v1/jobs/{id}/result", get(result))
-        .route("/api/v1/jobs/{id}/chunks/samples", get(chunk))
+        .route("/api/v1/jobs/{id}/chunks/{part}", get(chunk))
         .route("/api/v1/jobs/{id}/events", get(events))
         .with_state(lab)
 }

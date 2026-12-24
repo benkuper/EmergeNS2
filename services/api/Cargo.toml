@@ -3,6 +3,7 @@ name="api"
 version="0.1.0"
 edition="2024"
 [dependencies]
+analysis={path="../../crates/analysis"}
 engine.workspace=true
 model.workspace=true
 serde.workspace=true

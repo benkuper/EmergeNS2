@@ -17,6 +17,21 @@ All operations except capabilities require Authorization with a Bearer token. PO
 
 The preview stores private artifacts in PostgreSQL. Jobs expire after 24 hours. Limits are two active and 32 retained jobs per owner, one million sample cells, 120 seconds per attempt and three attempts. A lease expires after 30 seconds. Cancellation prevents publication immediately, and the worker observes it between batches. Run `cargo test -p api -- --ignored` only with a disposable database and no live runners.
 
+## Durable research studies
+
+The API advertises study kinds in `GET /api/v1/capabilities`. Submit a single JSON object with `spec` set to a RunSpec and `request` set to a research recipe. For example, combine `fixtures/decay.json` with an escape request using Node.
+
+```sh
+node --input-type=module -e 'import {readFileSync} from "node:fs"; const spec=JSON.parse(readFileSync("fixtures/decay.json","utf8")); console.log(JSON.stringify({spec,request:{kind:"escape",level:1,trials:256,bins:10}}))' > escape-job.json
+curl --fail-with-body http://127.0.0.1:8080/api/v1/jobs \
+  -H "Authorization: Bearer $LAB_TEST_TOKEN" -H "Idempotency-Key: escape-decay-1" \
+  -H "Content-Type: application/json" --data-binary @escape-job.json
+```
+
+The escape worker runs up to 2,048 trials in bounded groups. It uses global trial indices for seeds and saves cumulative histograms and censor counts. GET the job after a disconnect for its latest `partial` counts. Resume SSE with the last acknowledged event ID to replay intermediate counts. The `attempt` increments when a lease is reclaimed, and the histogram restarts from that attempt's first trial. Use counts from the active attempt.
+
+The same job protocol accepts `path`, `steady` and `cores` with the parameters and model limits in [Analysis](analysis.md). Escape jobs disallow equilibrium stopping and enforce server work limits. Native Z3 and msolve remain separate operator commands. Results include the recipe, numerical evidence, engine, provider and digest. Download the exact result bytes at `/chunks/evidence` and verify their SHA-256 using the job status. Study submissions use the same ownership, retries, cancellation and retention as runs. The current workbench offers these research tools locally. Durable research is available through the lab API.
+
 ## Provider comparison
 
 With a disposable lab, set `LAB_TEST_URL` to its origin, supply `LAB_TEST_TOKEN`, build the Wasm engine and run `node scripts/check-providers.mjs`. The CI Compose job does this on a clean installation. The script sends a truncated document before submitting a four-run batch twice with the same key. It checks the original input digest, engine version, sample grid, RNG and termination against the native CLI and browser Wasm. It compares all concentrations with tolerance 1e-10 × (1 + |value|), verifies SSA channel order and event times to 1e-10 s, checks every binary sample and the checksum, and deletes the test job. The fixtures cover Euler, environmental noise, direct SSA and unequal-volume diffusion.

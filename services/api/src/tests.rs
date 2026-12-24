@@ -110,6 +110,7 @@ async fn durable_lab() {
     assert_eq!(call(&lab, "bob", "DELETE", &url, "", "").await.0, 404);
     assert_eq!(call(&lab, "alice", "DELETE", &url, "", "").await.0, 204);
     check_storage_failure(&lab, &key, s).await;
+    check_studies(&lab, &key, s).await;
     let (code, _) = call(&lab, "alice", "POST", "", &key, s).await;
     assert_eq!(code, 202);
     for expected in 1..=3 {
@@ -380,5 +381,164 @@ async fn check_storage_failure(lab: &Lab, key: &str, spec: &str) {
         .1,
         expected
     );
+    assert_eq!(call(lab, "alice", "DELETE", &url, "", "").await.0, 204);
+}
+
+async fn check_studies(lab: &Lab, key: &str, source: &str) {
+    let mut recipe: Value = serde_json::from_str(source).unwrap();
+    recipe["duration"] = json!(0.02);
+    recipe["every"] = json!(1);
+    let request = json!({"kind":"escape","level":1.98,"trials":129,"startIndex":10,"bins":4});
+    let payload = json!({"spec":recipe,"request":request});
+    let mut bad = payload.clone();
+    bad["request"]["speciesId"] = json!("missing");
+    assert_eq!(
+        call(lab, "alice", "POST", "", key, &bad.to_string())
+            .await
+            .0,
+        422
+    );
+    bad = payload.clone();
+    bad["request"]["trials"] = json!(2049);
+    assert_eq!(
+        call(lab, "alice", "POST", "", key, &bad.to_string())
+            .await
+            .0,
+        422
+    );
+    bad["request"]["computedByGuest"] = json!("unused");
+    assert_eq!(
+        call(lab, "alice", "POST", "", key, &bad.to_string())
+            .await
+            .0,
+        422
+    );
+    let submit = call(lab, "alice", "POST", "", key, &payload.to_string()).await;
+    assert_eq!(submit.0, 202);
+    assert_eq!(
+        call(lab, "alice", "POST", "", key, &payload.to_string()).await,
+        submit
+    );
+    let (id, old, data) = api::claim(&lab.db).await.unwrap().unwrap();
+    let url = format!("/{id}");
+    let info: Value = serde_json::from_slice(&submit.1).unwrap();
+    assert_eq!(info["id"], id);
+    sqlx::query("UPDATE jobs SET lease=now()-interval '1 second' WHERE id=$1")
+        .bind(&id)
+        .execute(&lab.db)
+        .await
+        .unwrap();
+    let (retry, new, value) = api::claim(&lab.db).await.unwrap().unwrap();
+    assert_eq!(retry, id);
+    assert!(!api::perform(&lab.db, &id, old, data).await.unwrap());
+    assert!(api::perform(&lab.db, &id, new, value).await.unwrap());
+    let path = url.clone() + "/chunks/evidence";
+    assert_eq!(call(lab, "bob", "GET", &path, "", "").await.0, 404);
+    assert_eq!(
+        call(
+            lab,
+            "alice",
+            "GET",
+            &(url.clone() + "/chunks/samples"),
+            "",
+            ""
+        )
+        .await
+        .0,
+        404
+    );
+    let (code, bytes) = call(lab, "alice", "GET", &path, "", "").await;
+    assert_eq!(code, 200);
+    let outcome: Value = serde_json::from_slice(&bytes).unwrap();
+    let status: Value =
+        serde_json::from_slice(&call(lab, "alice", "GET", &url, "", "").await.1).unwrap();
+    assert_eq!(status["chunk"], "evidence");
+    assert_eq!(status["method"], "escape");
+    assert_eq!(status["sha256"], format!("{:x}", Sha256::digest(&bytes)));
+    assert_eq!(
+        serde_json::from_slice::<Value>(
+            &call(lab, "alice", "GET", &(url.clone() + "/result"), "", "")
+                .await
+                .1
+        )
+        .unwrap(),
+        outcome
+    );
+    assert_eq!(outcome["request"]["trials"], 129);
+    let actual = outcome["evidence"]["trials"].as_array().unwrap();
+    assert_eq!(actual.len(), 129);
+    let spec = serde_json::from_value(recipe.clone()).unwrap();
+    for (offset, n) in [(0, 128), (128, 1)] {
+        let local = analysis::analyze(
+            &spec,
+            &json!({
+                "kind":"escape", "level":1.98,"startIndex":10+offset,"trials":n,"bins":4
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            &actual[offset..offset + n],
+            local["evidence"]["trials"].as_array().unwrap()
+        );
+    }
+    let seq: i64 =
+        sqlx::query_scalar("SELECT min(seq) FROM events WHERE job=$1 AND partial IS NOT NULL")
+            .bind(&id)
+            .fetch_one(&lab.db)
+            .await
+            .unwrap();
+    let stream = call(
+        lab,
+        "alice",
+        "GET",
+        &format!("{url}/events?after={seq}"),
+        "",
+        "",
+    )
+    .await;
+    assert_eq!(stream.0, 200);
+    let stream = String::from_utf8(stream.1).unwrap();
+    let events: Vec<Value> = stream
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .map(|data| serde_json::from_str(data).unwrap())
+        .collect();
+    assert!(events.len() > 2);
+    for e in &events[..events.len() - 1] {
+        assert_eq!(e["attempt"], new);
+        let partial = &e["partial"];
+        let bins = partial["histogram"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_u64().unwrap())
+            .sum::<u64>();
+        assert_eq!(
+            partial["completed"],
+            bins + partial["censored"].as_u64().unwrap()
+        );
+    }
+    assert_eq!(events.last().unwrap()["state"], "completed");
+    assert_eq!(call(lab, "alice", "DELETE", &url, "", "").await.0, 204);
+    let spec: Value = serde_json::from_str(include_str!("../../../fixtures/path.json")).unwrap();
+    let request = json!({"kind":"path","endpoint":1.0,"intervals":64,"bend":0.2});
+    let payload = json!({"spec":spec,"request":request});
+    assert_eq!(
+        call(lab, "alice", "POST", "", key, &payload.to_string())
+            .await
+            .0,
+        202
+    );
+    let (id, attempt, value) = api::claim(&lab.db).await.unwrap().unwrap();
+    assert!(api::perform(&lab.db, &id, attempt, value).await.unwrap());
+    let url = format!("/{id}");
+    let remote: Value = serde_json::from_slice(
+        &call(lab, "alice", "GET", &(url.clone() + "/result"), "", "")
+            .await
+            .1,
+    )
+    .unwrap();
+    let local = analysis::analyze(&serde_json::from_value(spec).unwrap(), &request).unwrap();
+    assert_eq!(remote["evidence"], local["evidence"]);
     assert_eq!(call(lab, "alice", "DELETE", &url, "", "").await.0, 204);
 }
