@@ -7,23 +7,42 @@ on:
         description: Desktop package to verify
         required: true
         type: choice
-        options: [windows-x64, linux-x64]
+        options: [windows-x64, linux-x64, macos-universal]
   workflow_call:
     inputs:
       platform:
         required: true
         type: string
-      runner:
-        required: true
-        type: string
-      rust-targets:
-        required: true
-        type: string
 
 jobs:
+  mac-intel-lab:
+    if: inputs.platform == 'macos-universal'
+    name: Prepare Intel macOS Lab runtime
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: brew install msolve dylibbundler
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package:desktop --lab-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-intel-lab
+          path: target/desktop/lab/darwin-x64/
+          if-no-files-found: error
+          compression-level: 0
+
   package:
+    needs: mac-intel-lab
+    if: ${{ !cancelled() && (inputs.platform != 'macos-universal' || needs.mac-intel-lab.result == 'success') }}
     name: Package ${{ inputs.platform }}
-    runs-on: ${{ inputs.runner || (inputs.platform == 'windows-x64' && 'windows-2022' || 'ubuntu-24.04') }}
+    runs-on: ${{ fromJSON('{"windows-x64":"windows-2022","linux-x64":"ubuntu-24.04","macos-universal":"macos-15"}')[inputs.platform] }}
     env:
       EMERGENS_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
@@ -48,7 +67,7 @@ jobs:
           cache: pnpm
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
-          targets: ${{ inputs.rust-targets || (inputs.platform == 'windows-x64' && 'wasm32-unknown-unknown,x86_64-pc-windows-msvc' || 'wasm32-unknown-unknown,x86_64-unknown-linux-gnu') }}
+          targets: ${{ fromJSON('{"windows-x64":"wasm32-unknown-unknown,x86_64-pc-windows-msvc","linux-x64":"wasm32-unknown-unknown,x86_64-unknown-linux-gnu","macos-universal":"wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin"}')[inputs.platform] }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -103,3 +122,28 @@ jobs:
           path: target/desktop/downloads/
           if-no-files-found: error
           compression-level: 0
+
+  verify-macos-intel:
+    if: inputs.platform == 'macos-universal'
+    name: Verify the universal desktop app on Intel
+    needs: package
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-macos-universal
+          path: downloads
+      - run: |
+          mount="$RUNNER_TEMP/emergens-volume"
+          mkdir -p "$mount"
+          hdiutil attach downloads/EmergeNS2-macOS-Universal.dmg -mountpoint "$mount" -nobrowse
+          trap 'hdiutil detach "$mount"' EXIT
+          node scripts/check-desktop.mjs "$mount/EmergeNS2.app/Contents/MacOS/emergens2"
