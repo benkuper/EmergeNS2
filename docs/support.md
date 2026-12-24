@@ -4,9 +4,9 @@ The static site and optional lab use the same Rust engine. All functionality is 
 
 | Workflow | Available | Evidence | Remaining limits |
 |---|---|---|---|
-| Model design | Editable IDs in reaction sides, linked graph, sources, sinks, fixed levels and barrier conversion | graph.spec.ts, kinetics.rs | One canonical unit system. Arrhenius conversion is one-way. No Gibbs-mode editor. |
-| Generation | Seeded chain with extra directed links and live counts | portable.test.ts | No composition or level grammar. |
-| Dynamics | Euler, multiplicative noise and direct SSA, saved pause | core.test.ts, studies.rs | No coupled events or automatic equilibrium stop. |
+| Model design | Editable IDs in reaction sides, linked graph, sources, sinks, fixed levels and barrier conversion | graph.spec.ts, kinetics.rs | One canonical unit system. Arrhenius conversion in both directions. No Gibbs-mode editor. |
+| Generation | Seeded chains and two-block composition networks with inclusion rules | portable.test.ts, composition.test.ts | Two building blocks and at most 12 levels. |
+| Dynamics | Euler, multiplicative noise and direct SSA, saved pause | core.test.ts, studies.rs | Equilibrium stopping available for autonomous Euler. No coupled events. |
 | Comparison | Initial-condition table, phase portrait, endpoint table and CSV | studies.spec.ts, portable.test.ts | 12 retained results, 100 sample rows displayed. No interpolation. |
 | Space | Deterministic two-by-two exchange and replay | studies.rs, studies.spec.ts | Dynamic species only. No spatial SSA. |
 | Autocatalysis | Bounded local candidates and kinetic witnesses, operator Z3 for supplied supports | science.rs, test_provider.py | Integer bounds, no real-valued completeness. |

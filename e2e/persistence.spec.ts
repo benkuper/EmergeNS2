@@ -1,0 +1,18 @@
+import { test, expect } from '@playwright/test'
+test('large run survives draft restore', async ({ page }) => {
+  await page.goto('./workbench/')
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.getByText('Generate a seeded network').click()
+  await page.getByLabel('Species count').fill('64')
+  await page.getByRole('button', { name: 'Generate', exact: true }).click()
+  await page.getByLabel('Steps per sample').fill('1')
+  await page.getByLabel('Step · s', { exact: true }).fill('0.001')
+  await page.getByLabel('Duration · s').fill('2')
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.locator('.uplot')).toBeVisible()
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Runs · 1')).toBeVisible()
+  await page.getByRole('button', { name: 'Results', exact: true }).click()
+  await expect(page.getByText(/2001 observations/)).toBeVisible()
+})

@@ -1,5 +1,7 @@
 # Dynamics · preview methods
 
+The optional equilibrium test stops before a step if the absolute value of every dynamic derivative is at most the specified tolerance in µM/s. It only applies to autonomous Euler runs. The input digest covers the normalized Rust RunSpec in serialized field order, excluding label text and revision counters. Species and reaction array order is significant for numerical accumulation.
+
 The deterministic step computes the derivative from a single snapshot. Feeds occur after the specified step and before observation. The direct SSA variant uses the step only as the base observation clock. Event times and channel indices are stored separately. Jumps exactly on a sample precede that sample. Concentration times 6.02214076e17 times volume in litres gives the rounded starting count. Propensity is k times that scale times a product of remaining counts divided by scale, subtracting earlier occurrences of each reactant. Scheduled feeds and spatial SSA are unsupported. The limit is 100,000 events. A checkpoint keeps the pending jump and SplitMix64 state. Pause a single local run to save it to IndexedDB. Use Restore last pause on the same engine build.
 
 Noise applies an independent mean-one lognormal multiplier exp(0.1 √dt Z − 0.005 dt) after each Euler update of a dynamic species. Z is a standard normal from Box–Muller. Zero remains zero without input. Negative drift steps fail. This describes environmental noise and allows mass fluctuation.

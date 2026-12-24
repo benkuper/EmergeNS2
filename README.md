@@ -24,4 +24,4 @@ Serve `apps/web/build` as static files with directory indexes and the Wasm MIME 
 
 ## Validation
 
-After building, run `cargo test --workspace`, `pnpm check`, `pnpm test`, `pnpm exec playwright install chromium` and `pnpm e2e`. Regenerate wire contracts with `pnpm generate` and the progress table with `pnpm status`.
+After building, run `cargo test --workspace`, `pnpm check`, `pnpm test`, `pnpm exec playwright install chromium` and `pnpm e2e`. To repeat browser coverage locally, install the WebKit and Firefox browsers with Playwright and run `pnpm exec playwright test --browser=all --workers=3`. The lab test uses an explicit LAB_TEST_TOKEN and a live lab. See [lab instructions](docs/lab.md). Regenerate wire contracts with `pnpm generate` and the progress table with `pnpm status`.

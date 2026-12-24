@@ -1,0 +1,68 @@
+[
+  {
+    "intervals": 32,
+    "bend": 0,
+    "action": 0.4492774769740329,
+    "gradient": 2.8144976633585386e-09,
+    "iterations": 2,
+    "maxDifference": 1.8118479298001589e-06
+  },
+  {
+    "intervals": 32,
+    "bend": -0.2,
+    "action": 0.4492774769740329,
+    "gradient": 1.0833564719430591e-11,
+    "iterations": 3,
+    "maxDifference": 1.8097302690867068e-06
+  },
+  {
+    "intervals": 32,
+    "bend": 0.2,
+    "action": 0.4492774769740329,
+    "gradient": 3.7787225553263946e-10,
+    "iterations": 3,
+    "maxDifference": 1.8100753825800453e-06
+  },
+  {
+    "intervals": 64,
+    "bend": 0,
+    "action": 0.4494603728214187,
+    "gradient": 4.5472228113822754e-10,
+    "iterations": 2
+  },
+  {
+    "intervals": 64,
+    "bend": -0.2,
+    "action": 0.4494603728214187,
+    "gradient": 2.2413499521872627e-11,
+    "iterations": 3
+  },
+  {
+    "intervals": 64,
+    "bend": 0.2,
+    "action": 0.4494603728214187,
+    "gradient": 1.299082826973529e-10,
+    "iterations": 3
+  },
+  {
+    "intervals": 128,
+    "bend": 0,
+    "action": 0.44950607095391054,
+    "gradient": 1.1303283330975913e-10,
+    "iterations": 2
+  },
+  {
+    "intervals": 128,
+    "bend": -0.2,
+    "action": 0.44950607095391054,
+    "gradient": 2.5753943043532024e-11,
+    "iterations": 3
+  },
+  {
+    "intervals": 128,
+    "bend": 0.2,
+    "action": 0.44950607095391054,
+    "gradient": 6.180903804771908e-11,
+    "iterations": 3
+  }
+]

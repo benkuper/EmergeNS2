@@ -1,5 +1,15 @@
 use model::{Channel, Manifest, RunSpec};
 mod random;
+use sha2::{Digest, Sha256};
+pub fn input_digest(s: &RunSpec) -> String {
+    let mut copy = s.clone();
+    copy.model.revision = 0;
+    for a in &mut copy.model.species {
+        a.name.clear()
+    }
+    let bytes = serde_json::to_vec(&copy).unwrap();
+    format!("{:x}", Sha256::digest(bytes))
+}
 use random::{Stream, ssa_until};
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Run {
@@ -89,6 +99,14 @@ impl Run {
             ));
         }
         let out = Manifest {
+            digest: input_digest(&spec),
+            precision: "f64".into(),
+            rng: if spec.method == "euler" {
+                "none"
+            } else {
+                "splitmix64-v1"
+            }
+            .into(),
             spec,
             provider: provider.into(),
             engine: env!("CARGO_PKG_VERSION").into(),
@@ -125,6 +143,9 @@ impl Run {
     pub fn advance(&mut self, n: u32) -> Result<f64, String> {
         let s = &self.out.spec;
         for _ in 0..n {
+            if self.out.termination == "equilibrium" {
+                return Ok(1.);
+            }
             if self.time >= s.duration {
                 break;
             }
@@ -146,6 +167,18 @@ impl Run {
                 }
             } else {
                 derivative(s, &self.channels, &self.state, &mut self.dx);
+                if let Some(tol) = s.equilibrium {
+                    if self.dx.iter().all(|d| d.abs() <= tol) {
+                        if self.out.t.last() != Some(&self.time) {
+                            self.out.t.push(self.time);
+                            for (col, x) in self.out.values.iter_mut().zip(&self.state) {
+                                col.push(*x)
+                            }
+                        }
+                        self.out.termination = "equilibrium".into();
+                        return Ok(1.);
+                    }
+                }
                 for (i, v) in self.state.iter_mut().enumerate() {
                     let dt = next - self.time;
                     *v += self.dx[i] * dt;
@@ -176,6 +209,9 @@ impl Run {
                     col.push(*v / self.scale)
                 }
             }
+        }
+        if self.out.termination == "equilibrium" {
+            return Ok(1.);
         }
         if self.time >= s.duration {
             self.out.termination = "horizon".into()

@@ -23,6 +23,10 @@ cargo run -q -p cli -- '{"kind":"path","endpoint":1}' < fixtures/path.json > rep
 
 Compare against [reference.json](reference.json). Independently implement or use another optimizer for the stated objective. Compare action to 1e-6 absolute and points to 1e-4, report gradient norm, examine 64 and 128 intervals, and document alternative initial paths and any discrepancies. These are proposed review tolerances.
 
+## Additional numerical check
+
+Run `python3 scripts/reproduce-path.py` from the root. This second implementation uses a tridiagonal Newton step and three initial shapes at 32, 64 and 128 intervals. For 32 intervals the straight start gives action 0.449277476974 and maximum absolute point difference 0.000001812 against the Rust result. [Numerical comparisons](refinement.json) are regression data. An independent reviewer still needs to reproduce and evaluate the results.
+
 ## Sign-off record
 
 | Review | Requested reviewer | Evidence required | Decision |

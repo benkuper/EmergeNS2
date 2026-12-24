@@ -8,11 +8,15 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | M1 · Working demo | ██████████ | 100% | 6 / 6 |
 | M2 · Static preview | ██████████ | 100% | 8 / 8 |
 | M3 · Research tools | ██████████ | 100% | 6 / 6 |
-| M4 · Lab deployment | ████████░░ | 83% | 5 / 6 |
+| M4 · Lab deployment | ██████████ | 100% | 6 / 6 |
 | M5 · Scientific parity | ███████░░░ | 67% | 6 / 9 |
-| **Overall** | █████████░ | 88% | 35 / 40 |
+| **Overall** | █████████░ | 90% | 36 / 40 |
 
-See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
+**Review needed** · Denis Kuperberg is the requested scientific reviewer. See the [review packet](docs/review/README.md) for the reference run and outstanding decisions.
+
+[Preview downloads](https://github.com/benkuper/EmergeNS2/releases) · [Capability matrix](docs/support.md) · [Acceptance criteria](Backlog.csv) · [CI checks](https://github.com/benkuper/EmergeNS2/actions)
+
+<details><summary>All 40 acceptance checks</summary>
 
 | Item | State | Evidence or next check |
 |---|---|---|
@@ -45,7 +49,7 @@ See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 | EN-27 | Passed | PostgreSQL test covers quota, cancellation, expired lease reclaim and stale publication rejection. |
 | EN-28 | Passed | SSE, owner checks, immutable f64 artifacts and expiry sweep tested on PostgreSQL. |
 | EN-29 | Passed | Browser test checks explicit approval, single submission, reconnect and deletion. |
-| EN-30 | Open | Approved Wasm digest, fuel and isolated runner command tested locally. Native solver isolation verification pending. |
+| EN-30 | Passed | Digest rejection and fuel-limited mean checked. [CI](https://github.com/benkuper/EmergeNS2/actions/runs/51620424480) ran Z3 and msolve in a network-disabled, read-only container. |
 | EN-31 | Passed | Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/benkuper/EmergeNS2/actions/runs/51618943513). |
 | EN-32 | Passed | Small bounded support search with strict subset pruning. Feasible and infeasible toy cases in science.rs. |
 | EN-33 | Passed | Kinetic margins, sample activity, inconclusive outcomes and exportable linked evidence tested. |
@@ -53,6 +57,8 @@ See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 | EN-35 | Passed | Projected Newton tests cover known roots, conservation and marginal stability. Wasm and native compared. |
 | EN-36 | Passed | Real msolve tests passed for exact linear and quadratic inputs, including residual checks. One dynamic variable. |
 | EN-37 | Passed | Censored escape trials reproduce in reverse order. Native and Wasm fixture comparison passed. |
-| EN-38 | Open | Rust action path and [reference packet](docs/review/README.md) ready for independent reproduction. |
-| EN-39 | Open | See [support matrix](docs/support.md). Independent review and reliability coverage remain open. |
+| EN-38 | Open | Rust and Python agree on the reference path. [Independent reviewer reproduction](docs/review/README.md) pending. |
+| EN-39 | Open | All 27 Chromium, Firefox and WebKit workflows passed locally with the lab. [Remaining reliability and scientific review](docs/support.md). |
 | EN-40 | Open | Preview only. SDK guide and operator profile available. Contributor validation and v1 approval pending. |
+
+</details>

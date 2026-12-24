@@ -18,6 +18,7 @@ test('shared contracts and analytical decay', () => {
   const native = JSON.parse(
     execFileSync('cargo', ['run', '--quiet', '-p', 'cli'], { input: JSON.stringify(decay) }).toString(),
   )
+  expect(native.digest).toEqual(out.digest)
   expect(native.values).toEqual(out.values)
   out.t.forEach((t: number, i: number) =>
     expect(Math.abs(out.values[0][i] - 2 * Math.exp(-t))).toBeLessThan(0.0004),

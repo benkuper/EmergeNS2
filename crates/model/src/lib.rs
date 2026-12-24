@@ -43,15 +43,19 @@ pub struct Model {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exchanges: Vec<Exchange>,
 }
-record!(RunSpec {
-    version: u32,
-    model: Model,
-    method: String,
-    seed: String,
-    duration: f64,
-    step: f64,
-    every: u32
-});
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunSpec {
+    pub version: u32,
+    pub model: Model,
+    pub method: String,
+    pub seed: String,
+    pub duration: f64,
+    pub step: f64,
+    pub every: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equilibrium: Option<f64>,
+}
 record!(Jump {
     time: f64,
     channel: usize
@@ -61,6 +65,12 @@ record!(Jump {
 pub struct Manifest {
     pub spec: RunSpec,
     pub provider: String,
+    #[serde(default)]
+    pub digest: String,
+    #[serde(default)]
+    pub precision: String,
+    #[serde(default)]
+    pub rng: String,
     pub engine: String,
     pub termination: String,
     pub t: Vec<f64>,
@@ -85,6 +95,13 @@ impl RunSpec {
     pub fn compile(&self) -> Result<Vec<Channel>, String> {
         let m = &self.model;
         let count = (self.duration / self.step).ceil();
+        if self.equilibrium.is_some_and(|tol| {
+            tol <= 0. || !tol.is_finite() || self.method != "euler" || !m.pulses.is_empty()
+        }) {
+            return Err(
+                "Equilibrium stopping requires autonomous Euler and a positive tolerance".into(),
+            );
+        }
         if self.version != 1
             || !matches!(self.method.as_str(), "euler" | "noise" | "ssa")
             || (!m.exchanges.is_empty() && self.method != "euler")

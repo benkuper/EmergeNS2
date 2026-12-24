@@ -20,6 +20,9 @@ export interface ResultManifest {
    * @maxItems 10000
    */
   values: number[][];
+  digest?: string;
+  precision?: "f64";
+  rng?: string;
   /**
    * @minItems 0
    * @maxItems 100000
@@ -34,6 +37,7 @@ export interface RunSpec {
   duration: number;
   step: number;
   every: number;
+  equilibrium?: number;
 }
 export interface Model {
   revision: number;

@@ -338,11 +338,12 @@ dependencies = [
 
 [[package]]
 name = "engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "model",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

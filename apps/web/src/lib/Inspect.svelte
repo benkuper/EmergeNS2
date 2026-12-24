@@ -9,7 +9,7 @@
     y = $state(1),
     value = $state(''),
     canvas = $state<HTMLCanvasElement>()
-  let spatial = $derived(!!r.spec.model.exchanges?.length),
+  let spatial = $derived(!!r.spec.model.exchanges?.length && r.values.length % 4 === 0),
     stride = $derived(r.values.length / 4)
   $effect(() => {
     if (!canvas || !r.values[x] || !r.values[y]) return
@@ -39,6 +39,11 @@
 <section>
   <h2>{r.spec.method} · seed {r.spec.seed}</h2>
   <p>{r.t.length} observations · {r.events?.length ?? 0} recorded jumps · {r.termination}</p>
+  {#if r.digest}<details>
+      <summary>Run provenance</summary>
+      <p>{r.provider} · engine {r.engine} · {r.precision} · RNG {r.rng}</p>
+      <pre>{r.digest}</pre>
+    </details>{/if}
   {#if spatial}
     <h3>Patch replay · {r.t[frame]} s</h3>
     <input aria-label="Frame" type="range" min="0" max={r.t.length - 1} bind:value={frame} />

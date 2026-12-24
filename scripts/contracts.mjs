@@ -39,16 +39,20 @@ const model = obj(
     volume: positive,
     species: array(species, 1, 1000),
     reactions: array(reaction),
-    pulses: array(obj({speciesId:id,step:{...integer,minimum:1},amount},'Pulse'),0,1024),
+    pulses: array(obj({ speciesId: id, step: { ...integer, minimum: 1 }, amount }, 'Pulse'), 0, 1024),
   },
   'Model',
 )
-model.properties.exchanges=array(obj({a:integer,b:integer,va:positive,vb:positive,k:amount},'Exchange'),0,5000)
+model.properties.exchanges = array(
+  obj({ a: integer, b: integer, va: positive, vb: positive, k: amount }, 'Exchange'),
+  0,
+  5000,
+)
 const run = obj(
   {
     version: { const: 1 },
     model,
-    method: { enum: ['euler','noise','ssa'] },
+    method: { enum: ['euler', 'noise', 'ssa'] },
     seed: { ...str, pattern: '^(0|[1-9][0-9]{0,18})$' },
     duration: positive,
     step: positive,
@@ -56,6 +60,7 @@ const run = obj(
   },
   'RunSpec',
 )
+run.properties.equilibrium = positive
 const result = obj(
   {
     spec: run,
@@ -67,7 +72,10 @@ const result = obj(
   },
   'ResultManifest',
 )
-result.properties.events=array(obj({time:amount,channel:integer},'Jump'),0,100000)
+result.properties.digest = { type: 'string', pattern: '^[a-f0-9]{64}$' }
+result.properties.precision = { const: 'f64' }
+result.properties.rng = str
+result.properties.events = array(obj({ time: amount, channel: integer }, 'Jump'), 0, 100000)
 const ajv = new Ajv({ code: { source: true, esm: true }, strict: false })
 for (const [key, data] of Object.entries({ run, result, model, manifest })) {
   const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', ...data }

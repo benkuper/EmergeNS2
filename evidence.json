@@ -116,8 +116,8 @@
     "note": "Browser test checks explicit approval, single submission, reconnect and deletion."
   },
   "EN-30": {
-    "done": false,
-    "note": "Approved Wasm digest, fuel and isolated runner command tested locally. Native solver isolation verification pending."
+    "done": true,
+    "note": "Digest rejection and fuel-limited mean checked. [CI](https://github.com/benkuper/EmergeNS2/actions/runs/51620424480) ran Z3 and msolve in a network-disabled, read-only container."
   },
   "EN-31": {
     "done": true,
@@ -149,11 +149,11 @@
   },
   "EN-38": {
     "done": false,
-    "note": "Rust action path and [reference packet](docs/review/README.md) ready for independent reproduction."
+    "note": "Rust and Python agree on the reference path. [Independent reviewer reproduction](docs/review/README.md) pending."
   },
   "EN-39": {
     "done": false,
-    "note": "See [support matrix](docs/support.md). Independent review and reliability coverage remain open."
+    "note": "All 27 Chromium, Firefox and WebKit workflows passed locally with the lab. [Remaining reliability and scientific review](docs/support.md)."
   },
   "EN-40": {
     "done": false,

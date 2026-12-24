@@ -7,6 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: python3 scripts/reproduce-path.py
       - run: bash scripts/solver-ci.sh
   preview:
     runs-on: ubuntu-latest

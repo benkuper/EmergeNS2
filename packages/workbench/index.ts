@@ -32,6 +32,8 @@ export function validate(spec: RunSpec) {
   if (new Set([...ids, ...m.reactions.map((r) => r.id)]).size !== m.species.length + m.reactions.length)
     throw Error('Duplicate ID')
   for (const s of m.species) if (!s.name.trim()) throw Error('Name required for ' + s.id)
+  if (spec.equilibrium && (spec.method !== 'euler' || m.pulses.length))
+    throw Error('Disable equilibrium stopping for non-autonomous models')
   for (const p of m.pulses)
     if (!m.species.some((s) => s.id === p.speciesId && !s.fixed))
       throw Error('Pulse requires a dynamic species')

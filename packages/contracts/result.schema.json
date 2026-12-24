@@ -224,6 +224,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 2147483647
+        },
+        "equilibrium": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "additionalProperties": false,
@@ -268,6 +272,16 @@
       },
       "minItems": 0,
       "maxItems": 10000
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "precision": {
+      "const": "f64"
+    },
+    "rng": {
+      "type": "string"
     },
     "events": {
       "type": "array",
