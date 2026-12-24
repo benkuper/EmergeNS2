@@ -43,7 +43,7 @@ test('review native solver input and reconnect to checked evidence', async ({ pa
     })
     if (tamper && pathname.endsWith('/chunks/evidence') && response.ok()) {
       tamper = false
-      await route.fulfill({ response, body: '{}' })
+      await route.fulfill({ status: response.status(), json: {} })
     } else await route.fulfill({ response })
   })
   await page.goto('./workbench/')
@@ -53,9 +53,10 @@ test('review native solver input and reconnect to checked evidence', async ({ pa
   expect(posts).toBe(0)
   await page.getByLabel('Research access token').fill(process.env.LAB_TEST_TOKEN!)
   await page.getByRole('button', { name: 'Submit reviewed research' }).click()
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'Research evidence checksum mismatch' }),
-  ).toBeVisible()
+  const research = page.getByRole('region', { name: 'Lab research' })
+  await expect(research.getByRole('alert')).toHaveText('Research evidence checksum mismatch', {
+    timeout: 15_000,
+  })
   await page.reload()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await expect(page.getByText('Lab research job saved')).toBeVisible()

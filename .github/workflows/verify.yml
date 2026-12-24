@@ -60,3 +60,9 @@ jobs:
       - run: pnpm build && pnpm e2e
         env:
           BASE_PATH: /lab
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-failures
+          path: test-results/**/error-context.md
+          if-no-files-found: ignore
