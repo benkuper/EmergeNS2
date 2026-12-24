@@ -17,7 +17,8 @@ import {example,Journal,apply,species,projection,estimate,type Proposal} from '@
 import {guest} from '@core/extension-host'
 import template from '../../../../../design-kit/examples/double-selection.mjs?raw'
 import {builtin,invoke,download} from '$lib/tools'
-import {discover,start,trial} from '$lib/provider'
+import {submit,poll,request,type Ticket} from '$lib/remote'
+import {discover,start} from '$lib/provider'
 import Plot from '$lib/Plot.svelte'
 import './style.css'
 let openInput:HTMLInputElement
@@ -30,6 +31,14 @@ let message=$state(''),ready=$state(false),saved=$state(false)
 let runs=$state.raw<ResultManifest[]>([]),index=$state(0),result=$derived(runs[index])
 let job=$state.raw<ReturnType<typeof start>>(),progress=$state(0),paused=$state(false),busy=$state(false)
 let script=$state(template),pending=$state.raw<Proposal>(),monitor=$state({speciesId:'B',level:5}),metric=$state('')
+let ticket=$state.raw<Ticket>(),recommend=$state(false)
+async function manage(action:string){
+ if(!ticket||!lab)return
+ try{
+ await request(lab.apiBase,token,'/'+ticket.id+action,action?'POST':'DELETE')
+ if(!action){ticket=undefined;await set('ticket',null)}
+ }catch(e){fail(e)}
+}
 let lab=$state.raw<Awaited<ReturnType<typeof discover>>>(null),remote=$state(false),token=$state('')
 let pack=$state.raw(builtin),candidate=$state.raw<Awaited<ReturnType<typeof inspect>>>()
 let lock=$state.raw<{id:string,version:string,digest:string}|null>(null)
@@ -81,6 +90,7 @@ function load(p:any){
  journal=next;spec=next.spec;selected=[spec.model.species[0].id];pending=undefined;runs=[];canUndo=false;metric='';tab='Model'
 }
 onMount(()=>{
+ get('ticket').then(t=>ticket=t).catch(fail)
  get('checkpoint').then(v=>checkpoint=v).catch(fail)
  safe=location.search.includes('safe')
  offline=!!navigator.serviceWorker?.controller
@@ -123,11 +133,17 @@ async function localBatch(inputs:RunSpec[]){
  columns=runs[0].spec.model.species.map(s=>s.id);index=0;tab='Results'
  }catch(e){fail(e)}finally{busy=false;job=undefined}
 }
-async function run(resume?:string){
+async function run(resume?:string,reconnect=false){
  message='';progress=0;paused=false;busy=true;metric=''
  try{
  let out:ResultManifest
- if(remote&&lab)out=await trial(lab.apiBase,spec,token)
+ if(remote&&lab){
+ if(!reconnect){
+ if(ticket)throw Error('Delete or detach the previous job before submitting')
+ ticket=await submit(lab.apiBase,token,spec)
+ }
+ out=await poll(lab.apiBase,token,ticket!,p=>progress=p)
+ }
  else{job=start(resume?JSON.parse(resume).out.spec:spec,p=>progress=p,text=>{checkpoint=text;set('checkpoint',text).catch(fail)},resume);out=await job.result}
  columns=out.spec.model.species.map(s=>s.id);runs=[out,...runs].slice(0,12);index=0;tab='Results';progress=1
  }catch(e){fail(e)}finally{busy=false;job=undefined}
@@ -166,15 +182,23 @@ function read(event:Event,handler:(contents:string)=>void){
  {#each ['Model','Results','Studies','Extensions'] as t}<button class={{active:tab===t}} onclick={()=>tab=t}>{t}</button>{/each}
  <div class="grow"></div>
  {#if busy}<progress value={progress}></progress>{/if}
- {#if lab}<select bind:value={remote} aria-label="Run location"><option value={false}>Local only</option><option value={true}>Lab server</option></select>{:else}<span class="location">Local only</span>{/if}
+ {#if lab}<button onclick={()=>{recommend=!recommend;remote=false}}>Recommend</button><select disabled={busy} bind:value={remote} aria-label="Run location"><option value={false}>Local only</option><option value={true}>Lab server</option></select>{:else}<span class="location">Local only</span>{/if}
  {#if job}
  <button onclick={()=>{paused=!paused;job?.pause(paused)}}><Pause/>{paused?'Resume':'Pause'}</button>
  <button onclick={()=>job?.cancel()}><Square/>Stop</button>
  {:else}<button class="primary" disabled={!ready||busy} onclick={()=>run()}><Play/>{remote?'Submit approved inputs':'Run'}</button>{/if}
  <button aria-label="Toggle inspector" onclick={()=>right=!right}><PanelRight/></button>
 </div>
+{#if recommend}<p>Estimated {estimate(spec).steps} steps and {estimate(spec).bytes} bytes. {estimate(spec).steps>1000000?'Consider the lab for unattended computation.':'Local execution recommended.'} No model is sent until you select Lab server and submit.</p>{/if}
 {#if remote&&lab}
-<section><strong>Review before submission · retention {lab.retention} hours</strong><pre>{JSON.stringify(spec,null,2)}</pre><label>Lab token <input type="password" bind:value={token}/></label></section>
+<section><strong>Review before submission · retention {lab.retention} hours</strong><pre>{JSON.stringify(spec,null,2)}</pre><label>Lab token <input type="password" bind:value={token}/></label>
+ {#if ticket}
+ <p>Job {ticket.id}</p><div class="actions">
+ <button disabled={busy} onclick={()=>run(undefined,true)}>Reconnect</button>
+ <button onclick={()=>manage('/cancel')}>Cancel lab job</button>
+ <button disabled={busy} onclick={()=>manage('')}>Delete lab copy</button>
+ <button disabled={busy} onclick={()=>{ticket=undefined;set('ticket',null)}}>Detach</button></div>
+ {/if}</section>
 {/if}
 {#if message}<div role="alert">{message}<button onclick={()=>message=''}>Dismiss</button></div>{/if}
 <main>

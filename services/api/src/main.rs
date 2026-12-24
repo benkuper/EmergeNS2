@@ -1,82 +1,191 @@
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
+    response::sse::{Event, Sse},
     routing::{get, post},
 };
 use serde_json::{Value, json};
-type Failure = (StatusCode, String);
-async fn run(
-    State(token): State<String>,
-    headers: HeaderMap,
-    Json(spec): Json<model::RunSpec>,
-) -> Result<Json<model::Manifest>, Failure> {
-    if headers.get("Authorization").and_then(|v| v.to_str().ok())
-        != Some(&format!("Bearer {token}"))
-    {
-        return Err((StatusCode::UNAUTHORIZED, "Lab token required".into()));
-    }
-    spec.compile().map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    if (spec.duration / spec.step) * (spec.model.reactions.len() + spec.model.species.len()) as f64
-        > 1e7
-    {
-        return Err((
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "Trial budget exceeded".into(),
-        ));
-    }
-    tokio::task::spawn_blocking(move || engine::simulate(spec, "lab"))
-        .await
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Worker failed".into()))?
-        .map(Json)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+use sqlx::{PgPool, Row};
+use std::collections::HashMap;
+use std::convert::Infallible;
+#[derive(Clone)]
+struct Lab {
+    db: PgPool,
+    users: HashMap<String, String>,
+}
+type Response<T> = Result<T, StatusCode>;
+fn auth<'a>(lab: &'a Lab, h: &HeaderMap) -> Response<&'a str> {
+    h.get("Authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .and_then(|k| lab.users.get(k))
+        .map(String::as_str)
+        .ok_or(StatusCode::UNAUTHORIZED)
+}
+fn unavailable(_: sqlx::Error) -> StatusCode {
+    StatusCode::SERVICE_UNAVAILABLE
 }
 async fn capabilities() -> Json<Value> {
-    Json(json!({"protocolMajor":1,"methods":["euler"],"providerId":"lab","retentionHours":0}))
+    Json(
+        json!({"protocolMajor":1,"methods":["euler","noise","ssa"],"providerId":"lab","retentionHours":24,"maxActive":2,"maxWallSeconds":120,"durable":true}),
+    )
 }
-fn app(token: String) -> Router {
+async fn submit(
+    State(lab): State<Lab>,
+    h: HeaderMap,
+    Json(spec): Json<model::RunSpec>,
+) -> Response<(StatusCode, Json<Value>)> {
+    let owner = auth(&lab, &h)?;
+    let key = h
+        .get("Idempotency-Key")
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty() && s.len() <= 128)
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    spec.compile()
+        .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    let m = &spec.model;
+    let count = (spec.duration / spec.step).ceil();
+    if count * (m.reactions.len() + m.exchanges.len() + m.species.len()) as f64 > 2e8
+        || (count / spec.every as f64 + 2.) * (m.species.len() + 1) as f64 > 1e6
+    {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    let mut tx = lab.db.begin().await.map_err(unavailable)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(owner)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+    let value = json!(spec);
+    let id: String = if let Some(row) =
+        sqlx::query("SELECT id,spec=$3 AS same FROM jobs WHERE owner=$1 AND request_key=$2")
+            .bind(owner)
+            .bind(key)
+            .bind(&value)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(unavailable)?
+    {
+        if !row.get::<bool, _>("same") {
+            return Err(StatusCode::CONFLICT);
+        }
+        row.get("id")
+    } else {
+        let full:bool=sqlx::query_scalar("SELECT count(*)>=32 OR count(*) FILTER(WHERE state IN('queued','running'))>=2 FROM jobs WHERE owner=$1").bind(owner).fetch_one(&mut *tx).await.map_err(unavailable)?;
+        if full {
+            return Err(StatusCode::TOO_MANY_REQUESTS);
+        }
+        sqlx::query_scalar("INSERT INTO jobs(owner,request_key,spec) VALUES($1,$2,$3) RETURNING id")
+            .bind(owner)
+            .bind(key)
+            .bind(value)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(unavailable)?
+    };
+    tx.commit().await.map_err(unavailable)?;
+    Ok((StatusCode::ACCEPTED, Json(json!({"id":id}))))
+}
+async fn status(
+    State(lab): State<Lab>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Response<Json<Value>> {
+    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'reason',reason,'created',created,'expires',expires,'method',spec->>'method','sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE owner=$1 AND id=$2 AND expires>now()")
+ .bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
+}
+async fn result(
+    State(lab): State<Lab>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Response<Json<Value>> {
+    sqlx::query_scalar("SELECT manifest FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed'").bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
+}
+async fn chunk(State(lab): State<Lab>, h: HeaderMap, Path(id): Path<String>) -> Response<Vec<u8>> {
+    sqlx::query_scalar("SELECT artifact FROM jobs WHERE owner=$1 AND id=$2 AND expires>now() AND state='completed'").bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.ok_or(StatusCode::NOT_FOUND)
+}
+async fn cancel(
+    State(lab): State<Lab>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Response<StatusCode> {
+    let owner = auth(&lab, &h)?;
+    let n=sqlx::query("UPDATE jobs SET state='cancelled',lease=NULL WHERE owner=$1 AND id=$2 AND expires>now() AND state IN('queued','running','cancelled')").bind(owner).bind(id).execute(&lab.db).await.map_err(unavailable)?;
+    if n.rows_affected() == 0 {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+async fn delete(
+    State(lab): State<Lab>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Response<StatusCode> {
+    let n = sqlx::query(
+        "DELETE FROM jobs WHERE owner=$1 AND id=$2 AND state NOT IN('queued','running')",
+    )
+    .bind(auth(&lab, &h)?)
+    .bind(id)
+    .execute(&lab.db)
+    .await
+    .map_err(unavailable)?;
+    if n.rows_affected() == 0 {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+async fn events(
+    State(lab): State<Lab>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<HashMap<String, i64>>,
+) -> Response<Sse<impl futures_core::Stream<Item = Result<Event, Infallible>>>> {
+    let owner = auth(&lab, &h)?.to_owned();
+    let _ = status(State(lab.clone()), h.clone(), Path(id.clone())).await?;
+    let mut after = h
+        .get("Last-Event-ID")
+        .and_then(|v| v.to_str().ok()?.parse().ok())
+        .or_else(|| q.get("after").copied())
+        .unwrap_or(0);
+    let stream = async_stream::stream! {
+    for _ in 0..240{
+    let Ok(rows)=sqlx::query("SELECT seq,e.state,e.progress FROM events e JOIN jobs j ON j.id=e.job WHERE job=$1 AND owner=$2 AND seq>$3 AND expires>now() ORDER BY seq LIMIT 100").bind(&id).bind(&owner).bind(after).fetch_all(&lab.db).await else{break};
+    for r in rows{
+    after=r.get("seq");let state:String=r.get("state");
+    yield Ok(Event::default().id(after.to_string()).data(json!({"state":state,"progress":r.get::<f64,_>("progress")}).to_string()));
+    if !matches!(state.as_str(),"queued"|"running"){return}
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    };
+    Ok(Sse::new(stream))
+}
+fn app(lab: Lab) -> Router {
     Router::new()
         .route("/api/v1/capabilities", get(capabilities))
-        .route("/api/v1/trial", post(run))
-        .with_state(token)
+        .route("/api/v1/jobs", post(submit))
+        .route("/api/v1/jobs/{id}", get(status).delete(delete))
+        .route("/api/v1/jobs/{id}/cancel", post(cancel))
+        .route("/api/v1/jobs/{id}/result", get(result))
+        .route("/api/v1/jobs/{id}/chunks/samples", get(chunk))
+        .route("/api/v1/jobs/{id}/events", get(events))
+        .with_state(lab)
 }
 #[tokio::main]
 async fn main() {
-    let token = std::env::var("LAB_TOKEN").expect("Set LAB_TOKEN");
-    assert!(token.len() >= 16);
+    let users: HashMap<String, String> =
+        serde_json::from_str(&std::env::var("LAB_USERS").expect("Set LAB_USERS"))
+            .expect("Invalid identities");
+    assert!(!users.is_empty() && users.iter().all(|(k, v)| k.len() >= 24 && !v.is_empty()));
+    let db = api::database().await;
+    let bind = std::env::var("LAB_BIND").unwrap_or("127.0.0.1:7300".into());
     axum::serve(
-        tokio::net::TcpListener::bind("127.0.0.1:7300")
-            .await
-            .unwrap(),
-        app(token),
+        tokio::net::TcpListener::bind(bind).await.unwrap(),
+        app(Lab { db, users }),
     )
     .await
     .unwrap()
 }
-#[tokio::test]
-async fn private_trial() {
-    use axum::{
-        body::{Body, to_bytes},
-        http::Request,
-    };
-    use tower::ServiceExt;
-    for auth in ["denied", "authorized"] {
-        let req = Request::post("/api/v1/trial")
-            .header("Content-Type", "application/json")
-            .header("Authorization", format!("Bearer {auth}"))
-            .body(Body::from(include_str!("../../../fixtures/decay.json")))
-            .unwrap();
-        let res = app("authorized".into()).oneshot(req).await.unwrap();
-        if auth == "denied" {
-            assert_eq!(res.status(), 401);
-            continue;
-        }
-        let out: model::Manifest =
-            serde_json::from_slice(&to_bytes(res.into_body(), 1000000).await.unwrap()).unwrap();
-        assert_eq!(out.provider, "lab");
-        assert_eq!(
-            out.values,
-            engine::simulate(out.spec, "native").unwrap().values
-        )
-    }
-}
+#[cfg(test)]
+mod tests;

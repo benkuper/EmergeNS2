@@ -98,5 +98,29 @@
   "EN-25": {
     "done": true,
     "note": "Rust block mean, rejected unbounded memory and worker timeout checked in Vitest and Playwright."
+  },
+  "EN-26": {
+    "done": true,
+    "note": "Static fallback and authorized remote run tested. PostgreSQL HTTP tests deny foreign identities."
+  },
+  "EN-27": {
+    "done": true,
+    "note": "PostgreSQL test covers quota, cancellation, expired lease reclaim and stale publication rejection."
+  },
+  "EN-28": {
+    "done": true,
+    "note": "SSE, owner checks, immutable f64 artifacts and expiry sweep tested on PostgreSQL."
+  },
+  "EN-29": {
+    "done": true,
+    "note": "Browser test checks explicit approval, single submission, reconnect and deletion."
+  },
+  "EN-30": {
+    "done": false,
+    "note": "Approved Wasm digest, fuel and isolated runner command tested locally. Native solver isolation verification pending."
+  },
+  "EN-31": {
+    "done": true,
+    "note": "Native API and worker with fresh PostgreSQL 17 passed the full browser trial. Compose validation in CI."
   }
 }

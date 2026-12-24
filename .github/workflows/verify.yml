@@ -5,6 +5,13 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -20,9 +27,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm generate && pnpm status && git diff --exit-code
       - run: cargo test --workspace --locked
+      - run: cargo test -p api -- --ignored
+        env:
+          DATABASE_URL: postgres://postgres:ci@localhost/postgres
       - run: pnpm build && pnpm check && pnpm test
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
+      - run: bash scripts/lab-ci.sh
       - run: pnpm build && pnpm e2e
         env:
           BASE_PATH: /lab

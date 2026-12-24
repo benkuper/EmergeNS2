@@ -8,9 +8,9 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | M1 · Working demo | ██████████ | 100% | 6 / 6 |
 | M2 · Static preview | ██████████ | 100% | 8 / 8 |
 | M3 · Research tools | ██████████ | 100% | 6 / 6 |
-| M4 · Lab deployment | ░░░░░░░░░░ | 0% | 0 / 6 |
+| M4 · Lab deployment | ████████░░ | 83% | 5 / 6 |
 | M5 · Scientific parity | ░░░░░░░░░░ | 0% | 0 / 9 |
-| **Overall** | ██████░░░░ | 60% | 24 / 40 |
+| **Overall** | ███████░░░ | 73% | 29 / 40 |
 
 See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 
@@ -41,12 +41,12 @@ See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 | EN-23 | Passed | Rust unequal-volume mass balance and instability tests passed. |
 | EN-24 | Passed | Patch replay frame checked against selected CSV data. |
 | EN-25 | Passed | Rust block mean, rejected unbounded memory and worker timeout checked in Vitest and Playwright. |
-| EN-26 | Planned | — |
-| EN-27 | Planned | — |
-| EN-28 | Planned | — |
-| EN-29 | Planned | — |
-| EN-30 | Planned | — |
-| EN-31 | Planned | — |
+| EN-26 | Passed | Static fallback and authorized remote run tested. PostgreSQL HTTP tests deny foreign identities. |
+| EN-27 | Passed | PostgreSQL test covers quota, cancellation, expired lease reclaim and stale publication rejection. |
+| EN-28 | Passed | SSE, owner checks, immutable f64 artifacts and expiry sweep tested on PostgreSQL. |
+| EN-29 | Passed | Browser test checks explicit approval, single submission, reconnect and deletion. |
+| EN-30 | Open | Approved Wasm digest, fuel and isolated runner command tested locally. Native solver isolation verification pending. |
+| EN-31 | Passed | Native API and worker with fresh PostgreSQL 17 passed the full browser trial. Compose validation in CI. |
 | EN-32 | Planned | — |
 | EN-33 | Planned | — |
 | EN-34 | Planned | — |

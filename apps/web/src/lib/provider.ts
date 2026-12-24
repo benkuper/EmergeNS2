@@ -50,15 +50,3 @@ export async function discover(base: string) {
   if (c.protocolMajor !== 1 || !c.methods.includes('euler')) throw Error('Incompatible lab API')
   return { apiBase, ...{ retention: c.retentionHours } }
 }
-export async function trial(base: string, spec: RunSpec, token: string): Promise<ResultManifest> {
-  const r = await fetch(base + '/trial', {
-    method: 'POST',
-    redirect: 'error',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify(spec),
-  })
-  if (!r.ok) throw Error(await r.text())
-  const out = await r.json()
-  if (!validResult(out)) throw Error('Invalid remote result')
-  return out
-}
