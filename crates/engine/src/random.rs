@@ -13,11 +13,95 @@ impl Stream {
         (-2. * self.uniform().ln()).sqrt() * (std::f64::consts::TAU * self.uniform()).cos()
     }
 }
+struct Propensity {
+    factors: Vec<(usize, f64)>,
+    cached: Option<f64>,
+}
+
+// Track channels that depend on each changing reactant. The cumulative
+// sums still use model order to preserve seeded selection and rounding.
+pub(super) struct Dependencies {
+    by_species: Vec<Vec<usize>>,
+    propensities: Vec<Propensity>,
+    cumulative_valid: bool,
+}
+
+impl Dependencies {
+    pub(super) fn new(spec: &RunSpec, channels: &[Channel]) -> Self {
+        let mut by_species = vec![vec![]; spec.model.species.len()];
+        let propensities = channels
+            .iter()
+            .enumerate()
+            .map(|(index, channel)| {
+                let factors = channel
+                    .left
+                    .iter()
+                    .enumerate()
+                    .map(|(pos, &species)| {
+                        let prior = channel.left[..pos]
+                            .iter()
+                            .filter(|&&id| id == species)
+                            .count();
+                        if prior == 0 && !spec.model.species[species].fixed {
+                            by_species[species].push(index);
+                        }
+                        (species, prior as f64)
+                    })
+                    .collect();
+                Propensity {
+                    factors,
+                    cached: None,
+                }
+            })
+            .collect();
+        Self {
+            by_species,
+            propensities,
+            cumulative_valid: false,
+        }
+    }
+
+    fn invalidate(&mut self, species: usize) {
+        for &channel in &self.by_species[species] {
+            self.propensities[channel].cached = None;
+            self.cumulative_valid = false;
+        }
+    }
+
+    fn cumulative(
+        &mut self,
+        channels: &[Channel],
+        state: &[f64],
+        scale: f64,
+        sums: &mut [f64],
+    ) -> f64 {
+        if self.cumulative_valid {
+            return sums.last().copied().unwrap_or_default();
+        }
+        let mut total = 0.;
+        for ((channel, propensity), sum) in channels.iter().zip(&mut self.propensities).zip(sums) {
+            let value = propensity.cached.get_or_insert_with(|| {
+                propensity
+                    .factors
+                    .iter()
+                    .fold(channel.rate * scale, |value, &(i, prior)| {
+                        value * ((state[i] - prior).max(0.) / scale)
+                    })
+            });
+            total += *value;
+            *sum = total;
+        }
+        self.cumulative_valid = true;
+        total
+    }
+}
+
 // Consume at most one jump per work unit. A future jump survives an observation.
 pub fn ssa_until(
     rng: &mut Stream,
     pending: &mut Option<(f64, usize)>,
     hazards: &mut [f64],
+    dependencies: &mut Dependencies,
     channels: &[Channel],
     x: &mut [f64],
     scale: f64,
@@ -27,16 +111,7 @@ pub fn ssa_until(
     next: f64,
 ) -> Result<bool, String> {
     if pending.is_none() {
-        let mut total = 0.;
-        for (ch, a) in channels.iter().zip(hazards.iter_mut()) {
-            let mut v = ch.rate * scale;
-            for (pos, &i) in ch.left.iter().enumerate() {
-                let prior = ch.left[..pos].iter().filter(|&&id| id == i).count() as f64;
-                v *= (x[i] - prior).max(0.) / scale
-            }
-            total += v;
-            *a = total
-        }
+        let total = dependencies.cumulative(channels, x, scale, hazards);
         if total == 0. {
             return Ok(true);
         }
@@ -69,12 +144,14 @@ pub fn ssa_until(
     let ch = &channels[index];
     for &i in &ch.left {
         if !s.model.species[i].fixed {
-            x[i] -= 1.
+            x[i] -= 1.;
+            dependencies.invalidate(i);
         }
     }
     for &i in &ch.right {
         if !s.model.species[i].fixed {
-            x[i] += 1.
+            x[i] += 1.;
+            dependencies.invalidate(i);
         }
     }
     events.push(Jump {

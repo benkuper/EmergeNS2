@@ -81,7 +81,7 @@
   },
   "EN-21": {
     "done": true,
-    "note": "SSA ensembles, pending-event restart and zero-event tests passed."
+    "note": "SSA ensembles, repeated reactants and pending-event restart tested. [Sparse SSA benchmark](docs/support.md#event-dependency-benchmark) preserves outputs and measures caching."
   },
   "EN-22": {
     "done": true,

@@ -27,6 +27,10 @@ On the recorded Windows host, the 100-species chain median was 4.435 ms native, 
 
 The [lab drill](lab.md#failure-and-recovery-drill) checks a failed PostgreSQL write during batch publication. It checks recovery, checksum, cursor replay and retention. Run `node apps/web/check-storage.mjs` after installing Chromium to exercise a real origin quota override and an injected IndexedDB commit failure. Both checks verify the previous draft and its chunks survive, the failed save leaves no extra chunks, and a retry succeeds once capacity is available. These checks use a disposable browser profile. The CI lab exercises an isolated, full 1 MiB output filesystem. It leaves the main database volume available.
 
+### Event dependency benchmark
+
+The event simulator caches propensities for channels whose reactants stay unchanged. It recomputes affected channels and sums the cumulative hazards in the original order before a draw. Run `node scripts/benchmark-ssa.mjs PATH_TO_V0_7_CHECKOUT` to compare with the prior preview. The check uses 400 species, 400 directed channels and 6,403 events. On the recorded Windows reference machine, the median integration time fell from 3.04 ms to 1.55 ms across 20 measured runs. The p95 was 3.08 ms before and 2.35 ms after. The reported input digest, final state and event counts matched. A separate checkpoint test compares all 80 channel IDs, jump times and samples against a v0.7.0-preview reference that includes repeated reactants, a chemostat and external flows.
+
 ## Before v1
 
 Record the scientific decisions and independent reproduction in [the review packet](review/README.md). See [timing evidence](review/benchmark.json). Extend the evidence with a [physical low-memory device run](review/README.md#low-memory-device-review) and a lab operator’s retention and recovery review. Validate the author workflow with a new contributor. Review distribution licenses, package sandbox and solver isolation. Do not infer proof of absence from an empty search.

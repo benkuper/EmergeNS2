@@ -40,7 +40,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-18 | Passed | Feed expression compiler and standard pulse equivalence tested. Unknown physics refused. |
 | EN-19 | Passed | [Preview downloads](README.md#build-preview-downloads) exercised from ZIP at the domain root and /EmergeNS2/ in Chromium. Offline package workflow passed. |
 | EN-20 | Passed | Seeded noise passed 2048-seed mean and variance bands. See docs/dynamics.md. |
-| EN-21 | Passed | SSA ensembles, pending-event restart and zero-event tests passed. |
+| EN-21 | Passed | SSA ensembles, repeated reactants and pending-event restart tested. [Sparse SSA benchmark](docs/support.md#event-dependency-benchmark) preserves outputs and measures caching. |
 | EN-22 | Passed | Initial-condition series, phase canvas and aligned endpoint table tested in Chromium. |
 | EN-23 | Passed | Rust unequal-volume mass balance and instability tests passed. |
 | EN-24 | Passed | Patch replay frame checked against selected CSV data. |

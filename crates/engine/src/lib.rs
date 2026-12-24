@@ -11,12 +11,14 @@ pub fn input_digest(s: &RunSpec) -> String {
     let bytes = serde_json::to_vec(&copy).unwrap();
     format!("{:x}", Sha256::digest(bytes))
 }
-use random::{Stream, ssa_until};
+use random::{Dependencies, Stream, ssa_until};
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Run {
     rng: Stream,
     pending: Option<(f64, usize)>,
     hazards: Vec<f64>,
+    #[serde(skip)]
+    dependencies: Option<Dependencies>,
     scale: f64,
     pub out: Manifest,
     channels: Vec<Channel>,
@@ -120,6 +122,7 @@ impl Run {
             rng,
             pending: None,
             hazards: vec![0.; channels.len()],
+            dependencies: None,
             scale,
             out,
             channels,
@@ -134,12 +137,105 @@ impl Run {
         serde_json::to_string(self).unwrap()
     }
     pub fn restore(text: &str) -> Result<Self, String> {
-        let r: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        if r.out.engine != env!("CARGO_PKG_VERSION") {
+        let mut run: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if run.out.engine != VERSION {
             return Err("Incompatible checkpoint".into());
         }
-        r.out.spec.compile()?;
-        Ok(r)
+        let base = Self::new(run.out.spec.clone(), &run.out.provider)?;
+        run.check_checkpoint(&base)?;
+        // Only scientific state and outputs survive a checkpoint. Derive
+        // executable buffers and remaining pulse definitions from the recipe.
+        run.channels = base.channels;
+        run.hazards = base.hazards;
+        run.dx = base.dx;
+        run.pulses = base
+            .pulses
+            .into_iter()
+            .filter(|(step, _)| *step > run.steps)
+            .collect();
+        Ok(run)
+    }
+
+    fn check_checkpoint(&self, base: &Self) -> Result<(), String> {
+        let run = &self.out;
+        let spec = &run.spec;
+        let state_ok = self.state.len() == base.state.len()
+            && self
+                .state
+                .iter()
+                .zip(&spec.model.species)
+                .zip(&base.state)
+                .all(|((&value, species), initial)| {
+                    value.is_finite()
+                        && value >= 0.
+                        && (!species.fixed || value == *initial)
+                        && (spec.method != "ssa" || value.fract() == 0.)
+                });
+        if !state_ok
+            || self.scale != base.scale
+            || run.digest != base.out.digest
+            || run.rng != base.out.rng
+            || run.precision != base.out.precision
+        {
+            return Err("Checkpoint state or model digest is inconsistent".into());
+        }
+        let max_steps = (spec.duration / spec.step).ceil() as u64 + 1;
+        if self.steps > max_steps
+            || self.time != (self.steps as f64 * spec.step).min(spec.duration)
+            || !matches!(
+                run.termination.as_str(),
+                "running" | "equilibrium" | "horizon"
+            )
+            || (run.termination == "horizon") != (self.time == spec.duration)
+            || (run.termination == "equilibrium" && spec.equilibrium.is_none())
+        {
+            return Err("Checkpoint clock or termination is inconsistent".into());
+        }
+        let observations = run.t.len();
+        if run.t.first() != Some(&0.)
+            || observations > 10_000
+            || run.t.iter().any(|t| !t.is_finite() || *t > self.time)
+            || run.t.windows(2).any(|p| p[0] >= p[1])
+            || (run.termination != "running" && run.t.last() != Some(&self.time))
+            || run.values.len() != base.out.values.len()
+            || run
+                .values
+                .iter()
+                .zip(&base.out.values)
+                .any(|(column, initial)| {
+                    column.len() != observations
+                        || column.first() != initial.first()
+                        || column.iter().any(|x| !x.is_finite() || *x < 0.)
+                })
+        {
+            return Err("Checkpoint observations are inconsistent".into());
+        }
+        if spec.method == "ssa" {
+            let next = ((self.steps + 1) as f64 * spec.step).min(spec.duration);
+            if run.events.len() > 100_000
+                || run.events.iter().any(|event| {
+                    !event.time.is_finite()
+                        || event.time <= 0.
+                        || event.time > next
+                        || event.channel >= base.channels.len()
+                })
+                || run
+                    .events
+                    .windows(2)
+                    .any(|events| events[0].time >= events[1].time)
+                || self.pending.is_some_and(|(time, channel)| {
+                    !time.is_finite()
+                        || time <= self.time
+                        || run.events.last().is_some_and(|event| time <= event.time)
+                        || channel >= base.channels.len()
+                })
+            {
+                return Err("Checkpoint event history is inconsistent".into());
+            }
+        } else if self.pending.is_some() || !run.events.is_empty() {
+            return Err("Unexpected events in a concentration checkpoint".into());
+        }
+        Ok(())
     }
     pub fn advance(&mut self, n: u32) -> Result<f64, String> {
         let s = &self.out.spec;
@@ -152,10 +248,14 @@ impl Run {
             }
             let next = ((self.steps + 1) as f64 * s.step).min(s.duration);
             if s.method == "ssa" {
+                let dependencies = self
+                    .dependencies
+                    .get_or_insert_with(|| Dependencies::new(s, &self.channels));
                 if !ssa_until(
                     &mut self.rng,
                     &mut self.pending,
                     &mut self.hazards,
+                    dependencies,
                     &self.channels,
                     &mut self.state,
                     self.scale,

@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "model": {
+    "revision": 1,
+    "unit": "µM",
+    "pulses": [],
+    "volume": 1.992646880608616e-17,
+    "species": [
+      {
+        "id": "A",
+        "name": "A",
+        "initial": 2,
+        "fixed": false,
+        "source": 0,
+        "sink": 0.2
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "initial": 1,
+        "fixed": false,
+        "source": 0,
+        "sink": 0
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "initial": 0,
+        "fixed": false,
+        "source": 0.12,
+        "sink": 0
+      },
+      {
+        "id": "F",
+        "name": "F",
+        "initial": 2,
+        "fixed": true,
+        "source": 0,
+        "sink": 0
+      }
+    ],
+    "reactions": [
+      {
+        "id": "r1",
+        "left": [
+          "A"
+        ],
+        "right": [
+          "B"
+        ],
+        "rate": 1,
+        "reverse": 0.7
+      },
+      {
+        "id": "r2",
+        "left": [
+          "B",
+          "B"
+        ],
+        "right": [
+          "C"
+        ],
+        "rate": 0.3,
+        "reverse": 0.25
+      },
+      {
+        "id": "r3",
+        "left": [
+          "A",
+          "F"
+        ],
+        "right": [
+          "B",
+          "F"
+        ],
+        "rate": 0.15,
+        "reverse": 0
+      },
+      {
+        "id": "r4",
+        "left": [
+          "C"
+        ],
+        "right": [
+          "A"
+        ],
+        "rate": 0.12,
+        "reverse": 0
+      }
+    ]
+  },
+  "method": "ssa",
+  "duration": 2,
+  "step": 0.01,
+  "every": 20,
+  "seed": "72"
+}

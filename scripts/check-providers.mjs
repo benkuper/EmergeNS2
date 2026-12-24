@@ -12,7 +12,7 @@ const decay = JSON.parse(readFileSync('fixtures/decay.json', 'utf8'))
 const specs = [
   decay,
   { ...decay, method: 'noise' },
-  { ...decay, method: 'ssa', model: { ...decay.model, volume: 10 / 6.02214076e17 } },
+  JSON.parse(readFileSync('fixtures/ssa-dependencies.json', 'utf8')),
   {
     ...decay,
     model: {
