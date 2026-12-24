@@ -11,6 +11,7 @@ use axum::{
     body::Body,
     extract::{Request, State},
     http::{Method, StatusCode, header},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
 };
 use tauri::{AssetResolver, Url, Wry};
@@ -21,6 +22,7 @@ struct Site {
     assets: AssetResolver<Wry>,
     paths: HashSet<String>,
     authority: String,
+    local_lab: bool,
 }
 
 fn bind(config: &Path) -> io::Result<TcpListener> {
@@ -42,7 +44,7 @@ fn bind(config: &Path) -> io::Result<TcpListener> {
     Ok(listener)
 }
 
-pub fn start(assets: AssetResolver<Wry>, config: &Path) -> io::Result<Url> {
+pub fn start(assets: AssetResolver<Wry>, config: &Path, lab: Option<Router>) -> io::Result<Url> {
     let paths = assets.iter().map(|(path, _)| path.into_owned()).collect();
     let listener = bind(config)?;
     let authority = listener.local_addr()?.to_string();
@@ -54,8 +56,12 @@ pub fn start(assets: AssetResolver<Wry>, config: &Path) -> io::Result<Url> {
         assets,
         paths,
         authority,
+        local_lab: lab.is_some(),
     });
-    let router = Router::new().fallback(serve).with_state(state);
+    let router = Router::new().fallback(serve).with_state(state.clone());
+    let router = router
+        .merge(lab.unwrap_or_default())
+        .layer(middleware::from_fn_with_state(state, valid_host));
     tauri::async_runtime::spawn(async move {
         let listener = tokio::net::TcpListener::from_std(listener).expect("loopback listener");
         axum::serve(listener, router)
@@ -65,7 +71,7 @@ pub fn start(assets: AssetResolver<Wry>, config: &Path) -> io::Result<Url> {
     Ok(url)
 }
 
-async fn serve(State(site): State<Arc<Site>>, request: Request) -> Response {
+async fn valid_host(State(site): State<Arc<Site>>, request: Request, next: Next) -> Response {
     if request
         .headers()
         .get(header::HOST)
@@ -74,6 +80,10 @@ async fn serve(State(site): State<Arc<Site>>, request: Request) -> Response {
     {
         return StatusCode::MISDIRECTED_REQUEST.into_response();
     }
+    next.run(request).await
+}
+
+async fn serve(State(site): State<Arc<Site>>, request: Request) -> Response {
     if request.method() != Method::GET && request.method() != Method::HEAD {
         return (
             StatusCode::METHOD_NOT_ALLOWED,
@@ -83,6 +93,16 @@ async fn serve(State(site): State<Arc<Site>>, request: Request) -> Response {
     }
 
     let path = request.uri().path();
+    if site.local_lab && path == "/deployment.json" {
+        return (
+            [
+                (header::CONTENT_TYPE, "application/json"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            r#"{"apiBase":"/api/v1","automatic":true}"#,
+        )
+            .into_response();
+    }
     if path == "/workbench" {
         return (
             StatusCode::PERMANENT_REDIRECT,

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { get } from 'node:http'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -32,8 +34,62 @@ const address = new Promise((resolve) => {
 
 async function runExample(page) {
   await page.getByText('Saved locally').first().waitFor()
+  await page.locator('[data-status="available"]').filter({ hasText: 'Z3 jobs' }).waitFor()
+  await page.locator('[data-status="limited"]').filter({ hasText: 'msolve jobs' }).waitFor()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await page.locator('.uplot').first().waitFor()
+}
+
+const fixture = (name) => JSON.parse(readFileSync(`fixtures/${name}.json`, 'utf8'))
+
+async function checkJobs(origin) {
+  const api = origin + '/api/v1'
+  const capabilities = await (await fetch(api + '/capabilities')).json()
+  assert.equal(capabilities.durable, true)
+  assert.deepEqual(capabilities.nativeSolvers, ['discover', 'pac', 'multi-pac', 'cac', 'polynomial'])
+  assert.equal(
+    (await fetch(api + '/capabilities', { headers: { Origin: 'https://other.example' } })).status,
+    403,
+  )
+  const spec = fixture('decay')
+  const jobs = [
+    [spec, (manifest) => assert.equal(manifest.termination, 'horizon')],
+    [{ spec, request: { kind: 'steady' } }, (manifest) => assert.equal(manifest.request.kind, 'steady')],
+    [
+      { solver: fixture('discover-request') },
+      (manifest) => assert.equal(manifest.evidence.status, 'witnessFound'),
+    ],
+    [
+      { solver: fixture('polynomial-request') },
+      (manifest) => assert.equal(manifest.evidence.status, 'witnessFound'),
+    ],
+  ]
+  for (const [body, verify] of jobs) {
+    const submission = await fetch(api + '/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify(body),
+    })
+    assert.equal(submission.status, 202, await submission.clone().text())
+    const { id } = await submission.json()
+    const url = api + '/jobs/' + id
+    try {
+      for (let attempt = 0; ; attempt++) {
+        const status = await (await fetch(url)).json()
+        if (status.state === 'completed') break
+        assert(['queued', 'running'].includes(status.state), status.reason ?? status.state)
+        assert(attempt < 100, 'Lab job timed out')
+        await setTimeout(250)
+      }
+      const result = await fetch(url + '/result')
+      assert.equal(result.status, 200)
+      verify(await result.json())
+    } finally {
+      await fetch(url + '/cancel', { method: 'POST' })
+      assert.equal((await fetch(url, { method: 'DELETE' })).status, 204)
+    }
+  }
+  console.log('The bundled Lab completed a simulation, a study, a Z3 job, and an msolve job.')
 }
 
 let browser
@@ -54,7 +110,7 @@ try {
       signal: AbortSignal.timeout(1000),
     }).catch(() => null)
     if (response?.ok) {
-      assert.deepEqual(await response.json(), { apiBase: null })
+      assert.deepEqual(await response.json(), { apiBase: '/api/v1', automatic: true })
       break
     }
     assert(attempt < 10, 'Desktop workbench did not respond')
@@ -69,6 +125,7 @@ try {
     }).on('error', reject)
   })
   assert.equal(foreignHost, 421)
+  await checkJobs(origin)
 
   browser = await chromium.launch()
   const page = await browser.newPage({ serviceWorkers: 'block' })

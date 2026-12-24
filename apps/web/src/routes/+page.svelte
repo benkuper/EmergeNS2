@@ -8,7 +8,7 @@
   const desktopDownloads = import.meta.env.VITE_DESKTOP_DOWNLOADS
     ? [
         ['Windows x64', 'EmergeNS2-Windows-x64.exe'],
-        ['Windows x64 offline setup', 'EmergeNS2-Windows-x64-Setup.exe'],
+        ['Windows x64 installer', 'EmergeNS2-Windows-x64-Setup.exe'],
         ['macOS Universal', 'EmergeNS2-macOS-Universal.dmg'],
         ['Linux x64', 'EmergeNS2-Linux-x64.AppImage'],
         ['Linux x64 archive', 'EmergeNS2-Linux-x64.tar.gz'],

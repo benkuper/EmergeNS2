@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(feature = "local-lab")]
+mod lab;
 mod site;
 
 use tauri::{
@@ -19,7 +21,27 @@ fn main() {
             }
         }))
         .setup(|app| {
-            let url = site::start(app.asset_resolver(), &app.path().app_config_dir()?)?;
+            #[cfg(feature = "local-lab")]
+            let routes = {
+                let state = app.path().app_local_data_dir()?.join("lab");
+                let (lab, routes) = tauri::async_runtime::block_on(lab::LocalLab::start(&state))?;
+                app.manage(std::sync::Mutex::new(lab));
+                Some(routes)
+            };
+            #[cfg(not(feature = "local-lab"))]
+            let routes = None;
+            #[cfg(all(unix, feature = "local-lab"))]
+            {
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    use tokio::signal::unix::{SignalKind, signal};
+                    if let Ok(mut signal) = signal(SignalKind::terminate()) {
+                        signal.recv().await;
+                        app.exit(0);
+                    }
+                });
+            }
+            let url = site::start(app.asset_resolver(), &app.path().app_config_dir()?, routes)?;
             let open_browser =
                 MenuItem::with_id(app, BROWSER_MENU, "Open in browser", true, None::<&str>)?;
             let menu = Menu::default(app.handle())?;
@@ -47,6 +69,18 @@ fn main() {
             println!("EmergeNS2 workbench: {url}");
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("EmergeNS2 could not start");
+        .build(tauri::generate_context!())
+        .expect("EmergeNS2 could not start")
+        .run(|app, event| {
+            #[cfg(feature = "local-lab")]
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(lab) = app.try_state::<std::sync::Mutex<lab::LocalLab>>() {
+                    if let Ok(mut lab) = lab.lock() {
+                        lab.stop();
+                    }
+                }
+            }
+            #[cfg(not(feature = "local-lab"))]
+            let _ = (app, event);
+        });
 }

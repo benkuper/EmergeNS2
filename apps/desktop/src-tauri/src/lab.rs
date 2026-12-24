@@ -9,8 +9,17 @@ use std::{
 };
 
 use api::native::SolverProcess;
-use axum::{Router, extract::Request, http::{HeaderValue, StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response}};
-use sqlx::{PgPool, postgres::{PgConnectOptions, PgPoolOptions, PgSslMode}};
+use axum::{
+    Router,
+    extract::Request,
+    http::{HeaderValue, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+};
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
+};
 use uuid::Uuid;
 
 #[cfg(target_arch = "aarch64")]
@@ -44,11 +53,20 @@ impl LocalLab {
             .acquire_timeout(Duration::from_secs(12))
             .connect_with(options)
             .await
-            .map_err(|error| io::Error::other(format!("Local Lab database did not start. See {}: {error}", state.join("postgres.log").display())))?;
+            .map_err(|error| {
+                io::Error::other(format!(
+                    "Local Lab database did not start. See {}: {error}",
+                    state.join("postgres.log").display()
+                ))
+            })?;
         api::init(&pool).await?;
 
         let solver = SolverProcess {
-            python: if cfg!(windows) { runtime.join("python/python.exe") } else { runtime.join("python/bin/python3") },
+            python: if cfg!(windows) {
+                runtime.join("python/python.exe")
+            } else {
+                runtime.join("python/bin/python3")
+            },
             script: runtime.join("solver/dev_provider.py"),
             bin: runtime.join("solver/bin"),
             libraries: cfg!(target_os = "linux").then(|| runtime.join("solver/lib")),
@@ -65,9 +83,22 @@ impl LocalLab {
 
         let token = Uuid::new_v4().simple().to_string();
         let auth = HeaderValue::from_str(&format!("Bearer {token}"))?;
-        let routes = api::http::router(pool.clone(), HashMap::from([(token, "desktop".into())]), true)
-            .layer(middleware::from_fn(move |request, next| authorize(request, next, auth.clone())));
-        Ok((Self { database, pool, worker }, routes))
+        let routes = api::http::router(
+            pool.clone(),
+            HashMap::from([(token, "local-dev".into())]),
+            true,
+        )
+        .layer(middleware::from_fn(move |request, next| {
+            authorize(request, next, auth.clone())
+        }));
+        Ok((
+            Self {
+                database,
+                pool,
+                worker,
+            },
+            routes,
+        ))
     }
 
     pub fn stop(&mut self) {
@@ -88,26 +119,40 @@ async fn process_job(pool: &PgPool, solver: &SolverProcess) -> Result<(), sqlx::
 }
 
 async fn authorize(mut request: Request, next: Next, auth: HeaderValue) -> Response {
-    let host = request.headers().get(header::HOST).and_then(|host| host.to_str().ok()).unwrap_or_default();
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .unwrap_or_default();
     let origin = format!("http://{host}");
-    if request.headers().get(header::ORIGIN).is_some_and(|value| value != origin.as_str())
-        || request.headers().get("sec-fetch-site").is_some_and(|site| site != "same-origin" && site != "none")
+    if request
+        .headers()
+        .get(header::ORIGIN)
+        .is_some_and(|value| value != origin.as_str())
+        || request
+            .headers()
+            .get("sec-fetch-site")
+            .is_some_and(|site| site != "same-origin" && site != "none")
     {
         return StatusCode::FORBIDDEN.into_response();
     }
     request.headers_mut().insert(header::AUTHORIZATION, auth);
     let mut response = next.run(request).await;
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
 fn unpack(state: &Path) -> io::Result<PathBuf> {
     fs::create_dir_all(state)?;
-    let name = Path::new(ARCHIVE).file_stem().expect("compiled Lab archive name");
+    let name = Path::new(ARCHIVE)
+        .file_stem()
+        .expect("compiled Lab archive name");
     let install = state.join(name);
     if !install.is_dir() {
         let stage = tempfile::tempdir_in(state)?;
-        tar::Archive::new(flate2::read::GzDecoder::new(PAYLOAD)).unpack(stage.path())?;
+        tar::Archive::new(lzma_rust2::XzReader::new(PAYLOAD, false)).unpack(stage.path())?;
         fs::rename(stage.path(), &install)?;
     }
     Ok(install)
@@ -116,9 +161,13 @@ fn unpack(state: &Path) -> io::Result<PathBuf> {
 fn database_command(runtime: &Path, binary: &str) -> Command {
     #[cfg(windows)]
     use std::os::windows::process::CommandExt;
-    let executable = runtime.join("postgres/bin").join(format!("{binary}{}", std::env::consts::EXE_SUFFIX));
+    let executable = runtime
+        .join("postgres/bin")
+        .join(format!("{binary}{}", std::env::consts::EXE_SUFFIX));
     let mut command = Command::new(executable);
     command.env_remove("PGDATA").env_remove("PGOPTIONS");
+    #[cfg(target_os = "linux")]
+    command.env("LD_LIBRARY_PATH", runtime.join("postgres/lib"));
     #[cfg(windows)]
     command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     command
@@ -142,36 +191,65 @@ impl Postgres {
             let password_file = stage.path().join("password");
             fs::write(&password_file, &password)?;
             let result = database_command(runtime, "initdb")
-                .arg("-D").arg(stage.path().join("data"))
-                .args(["-U", "emergens", "-A", "scram-sha-256", "--no-locale", "-E", "UTF8"])
-                .arg("--pwfile").arg(&password_file)
+                .arg("-D")
+                .arg(stage.path().join("data"))
+                .args([
+                    "-U",
+                    "emergens",
+                    "-A",
+                    "scram-sha-256",
+                    "--no-locale",
+                    "-E",
+                    "UTF8",
+                ])
+                .arg("--pwfile")
+                .arg(&password_file)
                 .output()?;
             if !result.status.success() {
-                return Err(io::Error::other(format!("Local Lab initialization: {}", String::from_utf8_lossy(&result.stderr))));
+                return Err(io::Error::other(format!(
+                    "Local Lab initialization: {}",
+                    String::from_utf8_lossy(&result.stderr)
+                )));
             }
             fs::rename(stage.path(), &cluster)?;
         }
         let password = fs::read_to_string(cluster.join("password"))?;
-        let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port();
+        let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
+            .local_addr()?
+            .port();
         let log = File::create(state.join("postgres.log"))?;
         let mut command = database_command(runtime, "postgres");
-        command.arg("-D").arg(&data).args(["-h", "127.0.0.1", "-p", &port.to_string()])
-            .stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+        command
+            .arg("-D")
+            .arg(&data)
+            .args(["-h", "127.0.0.1", "-p", &port.to_string()])
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log);
         #[cfg(windows)]
         let (child, job) = windows_child(command)?;
         #[cfg(not(windows))]
         let child = command.spawn()?;
-        Ok((Self {
-            child, data, runtime: runtime.to_owned(),
-            #[cfg(windows)]
-            _job: job,
-        }, port, password))
+        Ok((
+            Self {
+                child,
+                data,
+                runtime: runtime.to_owned(),
+                #[cfg(windows)]
+                _job: job,
+            },
+            port,
+            password,
+        ))
     }
 
     fn stop(&mut self) {
         if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = database_command(&self.runtime, "pg_ctl").arg("-D").arg(&self.data)
-                .args(["stop", "-m", "fast", "-w", "-t", "8"]).output();
+            let _ = database_command(&self.runtime, "pg_ctl")
+                .arg("-D")
+                .arg(&self.data)
+                .args(["stop", "-m", "fast", "-w", "-t", "8"])
+                .output();
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
@@ -186,7 +264,11 @@ impl Drop for Postgres {
 
 #[cfg(windows)]
 fn windows_child(mut command: Command) -> io::Result<(Child, std::os::windows::io::OwnedHandle)> {
-    use std::{mem::{size_of, zeroed}, os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle}, ptr};
+    use std::{
+        mem::{size_of, zeroed},
+        os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        ptr,
+    };
     use windows_sys::Win32::System::JobObjects::*;
     // Keep database children tied to the launcher even if Windows terminates it without an exit event.
     unsafe {
@@ -197,7 +279,13 @@ fn windows_child(mut command: Command) -> io::Result<(Child, std::os::windows::i
         let job = OwnedHandle::from_raw_handle(handle);
         let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = zeroed();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if SetInformationJobObject(handle, JobObjectExtendedLimitInformation, (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32) == 0 {
+        if SetInformationJobObject(
+            handle,
+            JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        ) == 0
+        {
             return Err(io::Error::last_os_error());
         }
         let mut child = command.spawn()?;

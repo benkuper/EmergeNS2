@@ -38,11 +38,18 @@ def solver_versions(env):
     versions = {}
     for name, flag in (("z3", "-version"), ("msolve", "-h")):
         result = subprocess.run([solver_program(name), flag], env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, timeout=3, check=True)
+                                stderr=subprocess.STDOUT, text=True, timeout=3)
         match = re.search(r"\bversion\s+([\w.+-]+)", result.stdout, re.IGNORECASE)
-        if not match:
-            raise RuntimeError(f"Could not read the {name} version")
-        versions[name] = match[1]
+        if result.returncode == 0 and match:
+            versions[name] = match[1]
+            continue
+        # Older packaged msolve versions print usage with exit status 1 and omit the version.
+        if name == "msolve" and result.returncode == 1 and "msolve library" in result.stdout and "LAB_SOLVER_BIN" in env:
+            version = Path(env["LAB_SOLVER_BIN"], "msolve-version.txt")
+            if version.is_file():
+                versions[name] = version.read_text().strip()
+                continue
+        raise RuntimeError(f"Could not read the {name} version")
     return versions
 
 

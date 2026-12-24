@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { labArchive, prepareLabArchive } from './package-desktop-lab.mjs'
 
 const platforms = {
   win32: ['x86_64-pc-windows-msvc', 'nsis', 'EmergeNS2-Windows-x64-Setup.exe'],
@@ -25,6 +26,12 @@ if (!pnpm) throw Error('Run pnpm package:desktop from the repository root')
 const output = resolve('target/desktop/downloads')
 const cargoTarget = resolve('target/desktop/rust')
 const buildEnv = { ...process.env, CARGO_TARGET_DIR: cargoTarget }
+const nativeLab = await prepareLabArchive()
+if (process.argv.includes('--lab-only')) process.exit(0)
+buildEnv.EMERGENS_LAB_ARCHIVE_X64 = process.arch === 'x64' ? nativeLab : labArchive('x64')
+if (process.platform === 'darwin') {
+  buildEnv.EMERGENS_LAB_ARCHIVE_ARM64 = process.arch === 'arm64' ? nativeLab : labArchive('arm64')
+}
 if (process.platform === 'darwin') {
   for (const key of [
     'APPLE_CERTIFICATE',
@@ -59,6 +66,8 @@ run(
     'tauri',
     'build',
     '--ci',
+    '--features',
+    'local-lab',
     '--target',
     target,
     ...(skipBundle ? ['--no-bundle'] : ['--bundles', bundle]),
