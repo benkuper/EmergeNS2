@@ -37,7 +37,12 @@ test('review native solver input and reconnect to checked evidence', async ({ pa
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request()
     const pathname = new URL(req.url()).pathname
-    if (req.method() === 'POST' && pathname.endsWith('/jobs')) posts++
+    if (req.method() === 'POST' && pathname.endsWith('/jobs')) {
+      posts++
+      const { solver } = req.postDataJSON()
+      expect(Object.keys(solver).sort()).toEqual(['kind', 'spec'])
+      expect(solver.kind).toBe('polynomial')
+    }
     const response = await route.fetch({
       url: (process.env.LAB_TEST_URL || 'http://127.0.0.1:7300') + pathname,
     })

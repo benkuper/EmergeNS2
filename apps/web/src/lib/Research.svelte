@@ -88,13 +88,17 @@
     }, 15000)
   }
   function solver(kind: string, cores?: any[], review = false) {
-    const payload = {
-      kind,
-      spec: !review || cores ? (report?.spec ?? spec) : spec,
-      supports: cores?.map((c) => ({ species: c.species, reactions: c.reactions })),
-      bound: 10,
-    }
-    if (kind === 'cac') Object.assign(payload, { gridDenominator })
+    const source = !review || cores ? (report?.spec ?? spec) : spec
+    const payload =
+      kind === 'polynomial'
+        ? { kind, spec: source }
+        : {
+            kind,
+            spec: source,
+            supports: cores?.map((c) => ({ species: c.species, reactions: c.reactions })),
+            bound: 10,
+            ...(kind === 'cac' ? { gridDenominator } : {}),
+          }
     if (review) {
       stage = { text: JSON.stringify({ solver: payload }, null, 2), kind }
     } else {
