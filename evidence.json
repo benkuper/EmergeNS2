@@ -1,1 +1,22 @@
-{}
+{
+  "EN-01": {
+    "done": false,
+    "note": "Draft in docs/science.md. Domain maintainer review outstanding."
+  },
+  "EN-02": {
+    "done": true,
+    "note": "Playwright static shell passed at / and /lab without an API."
+  },
+  "EN-03": {
+    "done": true,
+    "note": "Shared valid and invalid fixtures in Rust and Vitest. Generated JSON Schema, TS and Ajv."
+  },
+  "EN-04": {
+    "done": true,
+    "note": "QuickJS memory, interrupt and ambient access tests in tests/core.test.ts. Supervisor terminates disposable worker."
+  },
+  "EN-05": {
+    "done": true,
+    "note": "Wasm and native traces matched. Euler refinement and analytical tolerance passed."
+  }
+}

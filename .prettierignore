@@ -1,0 +1,6 @@
+packages/contracts/
+apps/web/src/lib/wasm/
+design-kit/
+**/.svelte-kit/
+**/build/
+target/

@@ -1,0 +1,32 @@
+{
+  "name": "emergens",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "scripts": {
+    "generate": "node scripts/contracts.mjs",
+    "wasm": "node scripts/wasm.mjs",
+    "build": "pnpm wasm && pnpm --dir apps/web build",
+    "dev": "pnpm --dir apps/web dev",
+    "check": "pnpm --dir apps/web check",
+    "test": "node --test design-kit/check.mjs && vitest run",
+    "e2e": "playwright test",
+    "status": "node scripts/status.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@types/node": "^24",
+    "json-schema-to-typescript": "^15",
+    "prettier": "^3",
+    "prettier-plugin-svelte": "^3",
+    "typescript": "^5.9.3",
+    "vitest": "^4"
+  },
+  "dependencies": {
+    "@jitl/quickjs-singlefile-cjs-release-sync": "0.32.0",
+    "ajv": "^8",
+    "fflate": "^0.8.2",
+    "idb-keyval": "^6",
+    "quickjs-emscripten": "^0.32.0"
+  }
+}

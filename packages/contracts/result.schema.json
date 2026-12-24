@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "title": "ResultManifest",
+  "properties": {
+    "spec": {
+      "type": "object",
+      "title": "RunSpec",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "model": {
+          "type": "object",
+          "title": "Model",
+          "properties": {
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "unit": {
+              "const": "µM"
+            },
+            "volume": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "species": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "title": "Species",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "initial": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "fixed": {
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "sink": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name",
+                  "initial",
+                  "fixed",
+                  "source",
+                  "sink"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 1000
+            },
+            "reactions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "title": "Reaction",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+                  },
+                  "left": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+                    },
+                    "minItems": 0,
+                    "maxItems": 16
+                  },
+                  "right": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+                    },
+                    "minItems": 0,
+                    "maxItems": 16
+                  },
+                  "rate": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reverse": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "left",
+                  "right",
+                  "rate",
+                  "reverse"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 10000
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "revision",
+            "unit",
+            "volume",
+            "species",
+            "reactions"
+          ]
+        },
+        "method": {
+          "enum": [
+            "euler"
+          ]
+        },
+        "seed": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,18})$"
+        },
+        "duration": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "every": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "model",
+        "method",
+        "seed",
+        "duration",
+        "step",
+        "every"
+      ]
+    },
+    "provider": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "termination": {
+      "type": "string"
+    },
+    "t": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 0,
+      "maxItems": 10000
+    },
+    "values": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minItems": 0,
+        "maxItems": 10000
+      },
+      "minItems": 0,
+      "maxItems": 10000
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "spec",
+    "provider",
+    "engine",
+    "termination",
+    "t",
+    "values"
+  ]
+}

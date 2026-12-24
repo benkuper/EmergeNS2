@@ -4,23 +4,23 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 
 | Milestone | Progress | Done | Checks passed |
 |---|---|---:|---:|
-| M0 · Foundations | ░░░░░░░░░░ | 0% | 0 / 5 |
+| M0 · Foundations | ████████░░ | 80% | 4 / 5 |
 | M1 · Working demo | ░░░░░░░░░░ | 0% | 0 / 6 |
 | M2 · Static preview | ░░░░░░░░░░ | 0% | 0 / 8 |
 | M3 · Research tools | ░░░░░░░░░░ | 0% | 0 / 6 |
 | M4 · Lab deployment | ░░░░░░░░░░ | 0% | 0 / 6 |
 | M5 · Scientific parity | ░░░░░░░░░░ | 0% | 0 / 9 |
-| **Overall** | ░░░░░░░░░░ | 0% | 0 / 40 |
+| **Overall** | █░░░░░░░░░ | 10% | 4 / 40 |
 
 See [Backlog.csv](Backlog.csv) for the full acceptance criteria.
 
 | Item | State | Evidence or next check |
 |---|---|---|
-| EN-01 | Planned | — |
-| EN-02 | Planned | — |
-| EN-03 | Planned | — |
-| EN-04 | Planned | — |
-| EN-05 | Planned | — |
+| EN-01 | Open | Draft in docs/science.md. Domain maintainer review outstanding. |
+| EN-02 | Passed | Playwright static shell passed at / and /lab without an API. |
+| EN-03 | Passed | Shared valid and invalid fixtures in Rust and Vitest. Generated JSON Schema, TS and Ajv. |
+| EN-04 | Passed | QuickJS memory, interrupt and ambient access tests in tests/core.test.ts. Supervisor terminates disposable worker. |
+| EN-05 | Passed | Wasm and native traces matched. Euler refinement and analytical tolerance passed. |
 | EN-06 | Planned | — |
 | EN-07 | Planned | — |
 | EN-08 | Planned | — |

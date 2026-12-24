@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "title": "Model",
+  "properties": {
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "unit": {
+      "const": "µM"
+    },
+    "volume": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "species": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "Species",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "initial": {
+            "type": "number",
+            "minimum": 0
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "number",
+            "minimum": 0
+          },
+          "sink": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "initial",
+          "fixed",
+          "source",
+          "sink"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 1000
+    },
+    "reactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "Reaction",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          },
+          "right": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          },
+          "rate": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reverse": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "left",
+          "right",
+          "rate",
+          "reverse"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 10000
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "revision",
+    "unit",
+    "volume",
+    "species",
+    "reactions"
+  ]
+}
