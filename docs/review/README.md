@@ -12,7 +12,7 @@ The reference uses one concentration x with drift f(x) = x² − x, obtained fro
 
     S = (h / 2) Σᵢ ((xᵢ₊₁ − xᵢ)/h − f(xᵢ))²
 
-This fixed-duration additive unit-noise action is a candidate path functional. It does not establish a global quasipotential. For an interior point use the preceding velocity residual minus (1+h f′(xᵢ)) times the current velocity residual. The implementation uses negative gradient directions with step length initially one, halved until strict improvement. Stop below gradient norm 1e-6 or after 4000 iterations. Check the recorded history and inspect convergence under refinement independently.
+This fixed-duration additive unit-noise action is a candidate path functional. It does not establish a global quasipotential. For an interior point use the preceding velocity residual minus (1+h f′(xᵢ)) times the current velocity residual. The original 32-interval straight start uses negative gradient directions with step length initially one, halved until strict improvement. Stop below gradient norm 1e-6 or after 4000 iterations. Check the recorded history and inspect convergence under refinement independently.
 
 Run from the root of a clean checkout in a POSIX shell.
 
@@ -20,6 +20,8 @@ Run from the root of a clean checkout in a POSIX shell.
 cargo test -p analysis
 cargo run -q -p cli -- '{"kind":"path","endpoint":1}' < fixtures/path.json > reproduced.json
 ```
+
+Set `intervals` to 32, 64 or 128 and `bend` to 0, −0.2 or 0.2 to repeat the refinement matrix. At normalized time t the initial fraction is t + bend × sin(πt). For finer grids and bent paths the search applies the inverse fixed-endpoint negative second difference scaled by h to the gradient before line search. The convergence check always uses the unscaled gradient at the returned point. A stalled line search and an iteration limit have separate termination codes.
 
 Compare against [reference.json](reference.json). Independently implement or use another optimizer for the stated objective. Compare action to 1e-6 absolute and points to 1e-4, report gradient norm, examine 64 and 128 intervals, and document alternative initial paths and any discrepancies. These are proposed review tolerances.
 

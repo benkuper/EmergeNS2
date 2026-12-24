@@ -145,11 +145,11 @@
   },
   "EN-37": {
     "done": true,
-    "note": "Censored escape trials reproduce in reverse order. Native and Wasm fixture comparison passed."
+    "note": "[Escape study](docs/analysis.md) streams cumulative histograms. Reordered trial ranges, censoring, endpoint bins and cancellation tested."
   },
   "EN-38": {
     "done": false,
-    "note": "Rust and Python agree on the reference path. [Independent reviewer reproduction](docs/review/README.md) pending."
+    "note": "Rust and Python agree on action for nine combinations of mesh and initial path. [Independent reviewer reproduction](docs/review/README.md) pending."
   },
   "EN-39": {
     "done": false,

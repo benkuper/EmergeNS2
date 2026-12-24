@@ -4,6 +4,13 @@ mod studies;
 use model::RunSpec;
 use serde_json::{Value, json};
 pub fn analyze(s: &RunSpec, request: &Value) -> Result<Value, String> {
+    analyze_with_progress(s, request, |_| Ok(()))
+}
+pub fn analyze_with_progress(
+    s: &RunSpec,
+    request: &Value,
+    progress: impl FnMut(&Value) -> Result<(), String>,
+) -> Result<Value, String> {
     let channels = s.compile()?;
     if !s.model.exchanges.is_empty() || !s.model.pulses.is_empty() {
         return Err("Analysis requires an autonomous, single patch model".into());
@@ -14,7 +21,7 @@ pub fn analyze(s: &RunSpec, request: &Value) -> Result<Value, String> {
     let evidence = match request["kind"].as_str() {
         Some("steady") => steady::search(s, &channels)?,
         Some("cores") => cores::search(s)?,
-        Some("escape") => studies::escape(s, request)?,
+        Some("escape") => studies::escape(s, request, progress)?,
         Some("path") => studies::path(s, &channels, request)?,
         _ => return Err("Unknown analysis".into()),
     };

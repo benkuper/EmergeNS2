@@ -7,6 +7,8 @@ test.each([
   ['decay', { kind: 'steady' }],
   ['autocatalysis', { kind: 'cores' }],
   ['path', { kind: 'path', endpoint: 1 }],
+  ['path', { kind: 'path', endpoint: 1, intervals: 128, bend: -0.2 }],
+  ['decay', { kind: 'escape', level: 1, bins: 4, trials: 3, startIndex: 2, direction: 'atLeast' }],
   ['decay', { kind: 'escape', level: 1 }],
 ] as const)(
   'native and Wasm evidence %s %o',
@@ -19,6 +21,9 @@ test.each([
     const web = JSON.parse(analyze(s, q)).evidence
     if (p.kind === 'path') {
       expect(web.converged).toBe(true)
+      expect(web.intervals).toEqual(native.intervals)
+      expect(web.residual).toBeLessThan(1e-6)
+      for (const [i, v] of web.path.entries()) expect(v).toBeCloseTo(native.path[i], 5)
       expect(web.history.at(-1)).toBeCloseTo(native.history.at(-1), 8)
     } else if (p.kind === 'steady') {
       expect(web.roots[0].point[0]).toBeCloseTo(native.roots[0].point[0], 8)
