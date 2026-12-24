@@ -1,0 +1,53 @@
+{
+  "kind": "cac",
+  "bound": 1,
+  "gridDenominator": 2,
+  "supports": [
+    {
+      "species": [
+        "A"
+      ],
+      "reactions": [
+        "r1"
+      ]
+    }
+  ],
+  "spec": {
+    "version": 1,
+    "model": {
+      "revision": 1,
+      "unit": "µM",
+      "volume": 1,
+      "pulses": [],
+      "species": [
+        {
+          "id": "A",
+          "name": "A",
+          "initial": 0.5,
+          "fixed": false,
+          "source": 0,
+          "sink": 0
+        }
+      ],
+      "reactions": [
+        {
+          "id": "r1",
+          "left": [
+            "A"
+          ],
+          "right": [
+            "A",
+            "A"
+          ],
+          "rate": "0.6",
+          "reverse": "1"
+        }
+      ]
+    },
+    "method": "euler",
+    "seed": "42",
+    "duration": 2,
+    "step": 0.001,
+    "every": 100
+  }
+}

@@ -324,9 +324,11 @@ def discover(spec, bound, size, limit):
     return out
 
 
-def z3(spec, task, supports, bound):
+def z3(spec, task, supports, bound, grid_denominator=1):
     species, reactions = check(spec)
     require(task in ("pac","multi-pac","cac") and 0 < len(supports) <= 16)
+    require(type(grid_denominator) is int and 1 <= grid_denominator <= 100)
+    require(task == "cac" or grid_denominator == 1, "Concentration grid is only supported for CAC")
     require(type(bound) is int and 1 <= bound <= 100)
     by_id = {r["id"]: r for r in reactions}
     used = {}
@@ -342,17 +344,25 @@ def z3(spec, task, supports, bound):
         for i in keys:
             constraints.append({j: by_id[j]["right"].count(i)-by_id[j]["left"].count(i) for j in rx})
     kinetic = task == "cac"
+    upper = bound * grid_denominator if kinetic else bound
     variables = [i for i in species if not species[i]["fixed"]] if kinetic else list(used)
     names = {key: f"v{i}" for i,key in enumerate(variables)}
     code = ["(set-option :timeout 8000)"]
     for key,v in names.items():
         code += [f"(declare-const {v} Int)",
-                 f"(assert (and (>= {v} {1 if kinetic else neg(bound)}) (<= {v} {bound}) (distinct {v} 0)))"]
+                 f"(assert (and (>= {v} {1 if kinetic else neg(bound)}) (<= {v} {upper}) (distinct {v} 0)))"]
     def rate(value):
         q = exact(value)
         return f"(/ {q.numerator}.0 {q.denominator}.0)"
     def term(r, side, k):
-        factors = [rate(r[k])] + [names[i] if i in names else rate(species[i]["initial"]) for i in r[side]]
+        factors = [rate(r[k])]
+        for species_id in r[side]:
+            if species_id not in names:
+                factors.append(rate(species[species_id]["initial"]))
+            elif grid_denominator == 1:
+                factors.append(names[species_id])
+            else:
+                factors.append(f"(/ (to_real {names[species_id]}) {grid_denominator}.0)")
         return "(* 1 " + " ".join(factors) + ")"
     flows = {}
     for key,r in used.items():
@@ -369,7 +379,9 @@ def z3(spec, task, supports, bound):
         terms = " ".join(f"(* {neg(-v) if v<0 else v} {flows[j]})" for j,v in row.items())
         code.append(f"(assert (> (+ 0 {terms}) 0))")
     result = {"provider":"z3","task":task,"bound":bound,"status":"unknown","supports":supports,
-              "domain":"integer concentrations in µM" if kinetic else "signed integer flows"}
+              "domain":"positive concentration grid in µM" if kinetic else "signed integer flows"}
+    if kinetic:
+        result["gridDenominator"] = grid_denominator
     status, raw = query(code, list(names.values()), time.monotonic() + 10)
     if status == "unsat":
         result["status"] = "provenUnsatUnderBounds"
@@ -377,7 +389,9 @@ def z3(spec, task, supports, bound):
         return result
 
     values = {k:raw[v] for k,v in names.items()}
-    require(all(v!=0 and abs(v)<=bound and (not kinetic or v>0) for v in values.values()))
+    require(all(v != 0 and abs(v) <= upper and (not kinetic or v > 0) for v in values.values()))
+    if kinetic:
+        values = {key: Fraction(v, grid_denominator) for key, v in values.items()}
     def evaluate(r,side,k):
         value=exact(r[k])
         for i in r[side]:
@@ -390,6 +404,10 @@ def z3(spec, task, supports, bound):
         checked[j]=f
     margins=[sum(checked[j]*v for j,v in row.items()) for row in constraints]
     require(min(margins)>0)
+    if kinetic:
+        result["exactWitness"] = {key: str(v) for key, v in values.items()}
+        result["netFluxes"] = {key: str(v) for key, v in checked.items()}
+        values = {key: int(v) if v.denominator == 1 else float(v) for key, v in values.items()}
     result.update(status="witnessFound",witness=values,minimumProduction=str(min(margins)))
     return result
 
@@ -405,7 +423,7 @@ def main(data):
         return discover(p["spec"], p.get("bound", 10), p.get("maxSize", 8), p.get("limit", 16))
     if p["kind"]=="polynomial":
         return polynomial(p["spec"])
-    return z3(p["spec"],p["kind"],p["supports"],p.get("bound",10))
+    return z3(p["spec"],p["kind"],p["supports"],p.get("bound",10),p.get("gridDenominator",1))
 
 
 if __name__ == "__main__":

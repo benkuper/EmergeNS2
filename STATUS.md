@@ -53,7 +53,7 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-31 | Passed | Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/benkuper/EmergeNS2/actions/runs/51618943513). |
 | EN-32 | Passed | Small bounded support search with strict subset pruning. Feasible and infeasible toy cases in science.rs. |
 | EN-33 | Passed | Kinetic margins, sample activity, inconclusive outcomes and exportable linked evidence tested. |
-| EN-34 | Passed | Real Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, CAC, partial results and timeout handling. Optional lab jobs use a network-disabled worker. [Example](fixtures/discover-request.json). |
+| EN-34 | Passed | Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, exact rational-grid CAC, partial results and timeouts. Optional lab jobs use a network-disabled worker. [Example](fixtures/discover-request.json). |
 | EN-35 | Passed | Analytical projected Jacobian tested with known roots, conserved modes, large concentrations and marginal stability. Wasm and native compared. |
 | EN-36 | Passed | Real msolve tests cover coupled quadratic systems, fixed species, conservation, rejected roots and residuals. Queued lab jobs preserve explicit decimal strings. [Limits](docs/analysis.md). |
 | EN-37 | Passed | [Escape study](docs/analysis.md) streams cumulative histograms. [Durable lab studies](docs/lab.md#durable-research-studies) replay counts and use the same indexed seeds as native shards. |

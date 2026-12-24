@@ -44,6 +44,8 @@ enum Request {
         supports: Vec<Support>,
         #[serde(default = "default_bound")]
         bound: u32,
+        #[serde(default = "one", rename = "gridDenominator")]
+        grid_denominator: u32,
     },
 }
 
@@ -57,6 +59,9 @@ struct Support {
 fn default_bound() -> u32 {
     10
 }
+fn one() -> u32 {
+    1
+}
 fn default_size() -> u32 {
     8
 }
@@ -66,6 +71,14 @@ fn default_limit() -> u32 {
 
 impl Native {
     pub fn validate(&self) -> Result<(), &'static str> {
+        if let Request::Cac {
+            grid_denominator, ..
+        } = &self.solver
+        {
+            if !(1..=100).contains(grid_denominator) {
+                return Err("Invalid concentration grid");
+            }
+        }
         let spec = match &self.solver {
             Request::Polynomial { spec } => spec,
             Request::Discover {
@@ -96,6 +109,7 @@ impl Native {
                 spec,
                 supports,
                 bound,
+                ..
             } => {
                 if !(1..=100).contains(bound) || !(1..=16).contains(&supports.len()) {
                     return Err("Invalid support bounds");

@@ -76,8 +76,14 @@ await job(polynomial, (e, request) => {
   assert(e.roots[0].residual < 1e-9)
   assert(e.polynomial.includes(amount.replace('.', '')))
 })
-const spec = fixture('autocatalysis.json')
-await job({ spec, kind: 'cac', bound: 4, supports: [{ species: ['A'], reactions: ['r1'] }] }, (e) => {
+const grid = fixture('cac-grid-request.json')
+await job(grid, (e) => {
   assert.equal(e.status, 'witnessFound')
-  assert.match(e.minimumProduction, /^[1-9][0-9]*(\/[1-9][0-9]*)?$/)
+  assert.deepEqual(e.exactWitness, { A: '1/2' })
+  assert.deepEqual(e.netFluxes, { r1: '1/20' })
+  assert.equal(e.minimumProduction, '1/20')
+})
+await job({ ...grid, gridDenominator: 1 }, (e) => {
+  assert.equal(e.status, 'provenUnsatUnderBounds')
+  assert.equal(e.gridDenominator, 1)
 })

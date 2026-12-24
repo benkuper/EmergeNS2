@@ -115,6 +115,21 @@ class SolverTest(TestCase):
             self.assertEqual(out["stop"], "invalidWitness")
         self.assertEqual(provider.discover(self.spec, 1, 2, 5)["status"], "provenUnsatUnderBounds")
 
+    def test_fractional_kinetic_grid(self):
+        self.r.update(right=["A", "A"], rate="0.6", reverse="1")
+        integer = provider.z3(self.spec, "cac", [self.core], 1)
+        self.assertEqual(integer["status"], "provenUnsatUnderBounds")
+        self.assertEqual(integer["gridDenominator"], 1)
+        rational = provider.z3(self.spec, "cac", [self.core], 1, 2)
+        self.assertEqual(rational["witness"], {"A": 0.5})
+        self.assertEqual(rational["exactWitness"], {"A": "1/2"})
+        self.assertEqual(rational["netFluxes"], {"r1": "1/20"})
+        self.assertEqual(rational["minimumProduction"], "1/20")
+        with patch("provider.solve", return_value=None):
+            self.assertEqual(provider.z3(self.spec, "cac", [self.core], 1, 2)["status"], "unknown")
+        with self.assertRaises(ValueError):
+            provider.z3(self.spec, "pac", [self.core], 1, 2)
+
     def test_supports(self):
         self.r["right"]=["A","A"]
         for kind in ("pac","cac"):

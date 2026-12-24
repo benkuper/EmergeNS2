@@ -133,7 +133,7 @@
   },
   "EN-34": {
     "done": true,
-    "note": "Real Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, CAC, partial results and timeout handling. Optional lab jobs use a network-disabled worker. [Example](fixtures/discover-request.json)."
+    "note": "Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, exact rational-grid CAC, partial results and timeouts. Optional lab jobs use a network-disabled worker. [Example](fixtures/discover-request.json)."
   },
   "EN-35": {
     "done": true,

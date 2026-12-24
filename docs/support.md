@@ -9,7 +9,7 @@ The static site and optional lab use the same Rust engine. All functionality is 
 | Dynamics | Euler, multiplicative noise and direct SSA, saved pause | core.test.ts, studies.rs | Equilibrium stopping available for autonomous Euler. No coupled events. |
 | Comparison | Initial-condition table, phase portrait, endpoint table and CSV | studies.spec.ts, portable.test.ts | 12 retained results, 100 sample rows displayed. No interpolation. |
 | Space | Deterministic two-by-two exchange and replay | studies.rs, studies.spec.ts | Dynamic species only. No spatial SSA. |
-| Autocatalysis | Bounded local candidates and kinetic witnesses, operator Z3 discovery and shared witness checks | science.rs, test_provider.py | Integer bounds, no real-valued completeness. |
+| Autocatalysis | Bounded local candidates and kinetic witnesses, operator Z3 discovery and shared witness checks | science.rs, test_provider.py | Discrete flux and concentration grids. Real-valued completeness remains open. |
 | Steady states | Projected Newton and Schur stability, operator msolve | science.rs, research.test.ts, test_provider.py | Polynomial adapter handles 1–8 dynamic variables and conserved totals. |
 | Advanced studies | Censored escape trials and fixed-time scalar and coupled paths with durable lab jobs | science.rs, coupled_path.rs, review/reference.json | Vector path limit is eight dynamic species. Independent reproduction pending. |
 | Extensibility | Selection scripts, TSV, observer, feed expressions, isolated statistics | demo.spec.ts, offline.spec.ts, abi.test.ts, sdk.test.ts | Single installed package, restricted form and output types. No marketplace or public trust review. |
