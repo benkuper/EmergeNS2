@@ -13,7 +13,7 @@ Without containers set DATABASE_URL to a dedicated PostgreSQL database and start
 
 ## Job protocol
 
-All operations except capabilities require Authorization with a Bearer token. POST a RunSpec to /api/v1/jobs with an Idempotency-Key. GET /api/v1/jobs/{id} to poll, or append /events for SSE with Last-Event-ID. GET /result for the manifest with samples, /chunks/samples for its little-endian f64 time column followed by each series. The status includes the SHA-256 checksum. POST /cancel or DELETE a terminal job by ID. Every read enforces ownership and retention.
+All operations except capabilities require Authorization with a Bearer token. POST a RunSpec or an array of up to four RunSpecs to /api/v1/jobs with an Idempotency-Key. GET /api/v1/jobs/{id} to poll, or append /events for SSE with Last-Event-ID. GET /result for the manifest with samples, /chunks/samples for its little-endian f64 time column followed by each series. The status includes the SHA-256 checksum. POST /cancel or DELETE a terminal job by ID. For a batch the result is an ordered array of manifests and the chunk concatenates their samples in that order. Resource limits apply to the sum. All members must finish before publication. Every read enforces ownership and retention.
 
 The preview stores private artifacts in PostgreSQL. Jobs expire after 24 hours. Limits are two active and 32 retained jobs per owner, one million sample cells, 120 seconds per attempt and three attempts. A lease expires after 30 seconds. Cancellation prevents publication immediately, and the worker observes it between batches. Run `cargo test -p api -- --ignored` only with a disposable database and no live runners.
 

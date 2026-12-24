@@ -1,0 +1,200 @@
+{
+  "system": [
+    "win32",
+    "x64",
+    "Intel(R) Core(TM) Ultra 9 275HX",
+    "31 GiB"
+  ],
+  "rust": "rustc 1.95.0 (59807616e 2026-04-14)",
+  "profile": "release",
+  "units": "ms",
+  "repetitions": 20,
+  "cases": [
+    {
+      "name": "Chain 10",
+      "seed": "42",
+      "digest": "f7034c900fffb6088bf479a2b7049b07711b9e4f3bd297214b22766d06df381b",
+      "steps": 10000,
+      "events": 0,
+      "outputBytes": 8888,
+      "native": {
+        "first": 0.451,
+        "median": 0.476,
+        "p95": 0.487
+      },
+      "chromium": {
+        "version": "149.0.7827.55",
+        "first": 1.9,
+        "median": 0.7,
+        "p95": 0.8
+      },
+      "firefox": {
+        "version": "151.0",
+        "first": 6,
+        "median": 6,
+        "p95": 7
+      },
+      "webkit": {
+        "version": "26.5",
+        "first": 2,
+        "median": 1,
+        "p95": 1
+      }
+    },
+    {
+      "name": "Chain 100",
+      "seed": "42",
+      "digest": "e4e386c0f27fb87a3d25f04f25957ca73be7606529dc7201a8a9a3711cf991dc",
+      "steps": 10000,
+      "events": 0,
+      "outputBytes": 81608,
+      "native": {
+        "first": 4.373,
+        "median": 4.435,
+        "p95": 4.687
+      },
+      "chromium": {
+        "version": "149.0.7827.55",
+        "first": 6.4,
+        "median": 6,
+        "p95": 6.5
+      },
+      "firefox": {
+        "version": "151.0",
+        "first": 59,
+        "median": 52,
+        "p95": 56
+      },
+      "webkit": {
+        "version": "26.5",
+        "first": 10,
+        "median": 10,
+        "p95": 10
+      }
+    },
+    {
+      "name": "Chain 1000",
+      "seed": "42",
+      "digest": "51bc35b2fc70f5fdf98580ab03d5817955b59087ed447f32d47a5d797b48f1d7",
+      "steps": 1000,
+      "events": 0,
+      "outputBytes": 88088,
+      "native": {
+        "first": 6.781,
+        "median": 6.567,
+        "p95": 6.706
+      },
+      "chromium": {
+        "version": "149.0.7827.55",
+        "first": 7.3,
+        "median": 7.1,
+        "p95": 7.4
+      },
+      "firefox": {
+        "version": "151.0",
+        "first": 54,
+        "median": 54.5,
+        "p95": 56
+      },
+      "webkit": {
+        "version": "26.5",
+        "first": 11,
+        "median": 11,
+        "p95": 11
+      }
+    },
+    {
+      "name": "Hub 100",
+      "seed": "42",
+      "digest": "26837e9ae3a5fa94493fb6dda3f6f24946819cd429a60c80ae7beaeb26a59965",
+      "steps": 10000,
+      "events": 0,
+      "outputBytes": 81608,
+      "native": {
+        "first": 6.31,
+        "median": 6.455,
+        "p95": 6.821
+      },
+      "chromium": {
+        "version": "149.0.7827.55",
+        "first": 7.2,
+        "median": 7.2,
+        "p95": 7.3
+      },
+      "firefox": {
+        "version": "151.0",
+        "first": 50,
+        "median": 52,
+        "p95": 55
+      },
+      "webkit": {
+        "version": "26.5",
+        "first": 10,
+        "median": 10,
+        "p95": 10
+      }
+    },
+    {
+      "name": "Events 10",
+      "seed": "42",
+      "digest": "4ec0d02ba04b2e1552a6a5771745ab71c6eb37d7e3cc5e5d8904da047c3ce202",
+      "steps": 10000,
+      "events": 19047,
+      "outputBytes": 8888,
+      "native": {
+        "first": 1.275,
+        "median": 1.271,
+        "p95": 1.326
+      },
+      "chromium": {
+        "version": "149.0.7827.55",
+        "first": 2.3,
+        "median": 1.5,
+        "p95": 1.6
+      },
+      "firefox": {
+        "version": "151.0",
+        "first": 11,
+        "median": 10,
+        "p95": 11
+      },
+      "webkit": {
+        "version": "26.5",
+        "first": 3,
+        "median": 2,
+        "p95": 2
+      }
+    },
+    {
+      "name": "Grid 10×10",
+      "seed": "42",
+      "digest": "3723b8545e6e7d7d36bdb673332c114a5b86c5df0c9beab644548312131eaad1",
+      "steps": 10000,
+      "events": 0,
+      "outputBytes": 81608,
+      "native": {
+        "first": 7.621,
+        "median": 7.56,
+        "p95": 7.968
+      },
+      "chromium": {
+        "version": "149.0.7827.55",
+        "first": 9.2,
+        "median": 9.15,
+        "p95": 9.6
+      },
+      "firefox": {
+        "version": "151.0",
+        "first": 76,
+        "median": 77,
+        "p95": 81
+      },
+      "webkit": {
+        "version": "26.5",
+        "first": 14,
+        "median": 14.5,
+        "p95": 15
+      }
+    }
+  ]
+}

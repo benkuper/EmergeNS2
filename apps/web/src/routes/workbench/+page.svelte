@@ -78,6 +78,15 @@
   let lab = $state.raw<Awaited<ReturnType<typeof discover>>>(null),
     remote = $state(false),
     token = $state('')
+  let batch = $state(false)
+  let secondInitial = $state(5)
+  let submission = $derived.by(() => {
+    if (!batch || !lab || lab.batch < 2) return spec
+    const second = structuredClone(spec)
+    second.model.species[0].initial = secondInitial
+    second.seed = String(BigInt(spec.seed) + 1n)
+    return [spec, second]
+  })
   let pack = $state.raw(builtin),
     candidate = $state.raw<Awaited<ReturnType<typeof inspect>>>()
   let lock = $state.raw<{ id: string; version: string; digest: string } | null>(null)
@@ -338,9 +347,24 @@
       if (remote && lab) {
         if (!reconnect) {
           if (ticket) throw Error('Delete or detach the previous job before submitting')
-          ticket = await submit(lab.apiBase, token, spec)
+          if (!lab.methods.includes(spec.method)) throw Error('Method unavailable on this lab')
+          ticket = await submit(lab.apiBase, token, submission)
         }
-        out = await poll(lab.apiBase, token, ticket!, (p) => (progress = p))
+        const outputs = await poll(lab.apiBase, token, ticket!, (p) => (progress = p))
+        out = outputs[0]
+        runs = [
+          ...outputs.slice(1),
+          ...runs.filter(
+            (r) =>
+              !outputs.some(
+                (o) =>
+                  o.digest &&
+                  r.digest === o.digest &&
+                  r.provider === o.provider &&
+                  r.engine === o.engine,
+              ),
+          ),
+        ]
       } else {
         const frozen = spec
         await checkSpace(estimate(frozen).bytes)
@@ -474,7 +498,18 @@
 {#if remote && lab}
   <section>
     <strong>Review before submission · retention {lab.retention} hours</strong>
-    <pre>{JSON.stringify(spec, null, 2)}</pre>
+    {#if lab.batch >= 2}
+      <label><input type="checkbox" bind:checked={batch} />Include a second initial condition</label>
+      {#if batch}<label
+          >Second {spec.model.species[0].name} level · µM<input
+            type="number"
+            step="any"
+            min="0"
+            bind:value={secondInitial}
+          /></label
+        >{/if}
+    {/if}
+    <pre>{JSON.stringify(submission, null, 2)}</pre>
     <label>Lab token <input type="password" bind:value={token} /></label>
     {#if ticket}
       <p>Job {ticket.id}</p>

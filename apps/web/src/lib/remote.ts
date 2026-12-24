@@ -7,7 +7,7 @@ export async function request(
   token: string,
   path: string,
   method = 'GET',
-  body?: RunSpec,
+  body?: RunSpec | RunSpec[],
   key?: string,
 ) {
   if (!token) throw Error('Enter your lab token')
@@ -27,7 +27,7 @@ export async function request(
     throw Error('Lab request failed (' + response.status + '). Check your token, quotas or job expiry.')
   if (response.status !== 204) return response.json()
 }
-export async function submit(base: string, token: string, spec: RunSpec) {
+export async function submit(base: string, token: string, spec: RunSpec | RunSpec[]) {
   const previous = await get('pending-submit')
   const key = previous?.spec === JSON.stringify(spec) ? previous.key : crypto.randomUUID()
   await set('pending-submit', { key, spec: JSON.stringify(spec) })
@@ -43,7 +43,7 @@ export async function poll(
   token: string,
   t: Ticket,
   progress: (p: number) => void,
-): Promise<ResultManifest> {
+): Promise<ResultManifest[]> {
   for (;;) {
     const row = await request(base, token, '/' + t.id)
     progress(row.progress)
@@ -52,14 +52,18 @@ export async function poll(
       await set('ticket', t)
     }
     if (row.state === 'completed') {
-      const out = await request(base, token, '/' + t.id + '/result')
-      if (
-        !validResult(out) ||
-        out.values.length !== out.spec.model.species.length ||
-        out.values.some((a: number[]) => a.length !== out.t.length)
-      )
-        throw Error('Invalid remote result')
-      return out
+      const response = await request(base, token, '/' + t.id + '/result')
+      const outputs = Array.isArray(response) ? response : [response]
+      if (!outputs.length || outputs.length > 4) throw Error('Invalid batch size')
+      for (const out of outputs) {
+        if (
+          !validResult(out) ||
+          out.values.length !== out.spec.model.species.length ||
+          out.values.some((a: number[]) => a.length !== out.t.length)
+        )
+          throw Error('Invalid remote result')
+      }
+      return outputs
     }
     if (!['queued', 'running'].includes(row.state)) throw Error(row.reason || row.state)
     await new Promise((resolve) => setTimeout(resolve, 750))

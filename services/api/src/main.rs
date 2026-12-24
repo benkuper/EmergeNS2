@@ -28,13 +28,19 @@ fn unavailable(_: sqlx::Error) -> StatusCode {
 }
 async fn capabilities() -> Json<Value> {
     Json(
-        json!({"protocolMajor":1,"methods":["euler","noise","ssa"],"providerId":"lab","retentionHours":24,"maxActive":2,"maxWallSeconds":120,"durable":true}),
+        json!({"protocolMajor":1,"methods":["euler","noise","ssa"],"providerId":"lab","retentionHours":24,"maxActive":2,"maxWallSeconds":120,"durable":true,"maxBatch":4}),
     )
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(untagged)]
+enum Submission {
+    One(model::RunSpec),
+    Batch(Vec<model::RunSpec>),
 }
 async fn submit(
     State(lab): State<Lab>,
     h: HeaderMap,
-    Json(spec): Json<model::RunSpec>,
+    Json(input): Json<Submission>,
 ) -> Response<(StatusCode, Json<Value>)> {
     let owner = auth(&lab, &h)?;
     let key = h
@@ -42,13 +48,24 @@ async fn submit(
         .and_then(|v| v.to_str().ok())
         .filter(|s| !s.is_empty() && s.len() <= 128)
         .ok_or(StatusCode::BAD_REQUEST)?;
-    spec.compile()
-        .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    let m = &spec.model;
-    let count = (spec.duration / spec.step).ceil();
-    if count * (m.reactions.len() + m.exchanges.len() + m.species.len()) as f64 > 2e8
-        || (count / spec.every as f64 + 2.) * (m.species.len() + 1) as f64 > 1e6
-    {
+    let specs = match &input {
+        Submission::One(s) => std::slice::from_ref(s),
+        Submission::Batch(v) => v.as_slice(),
+    };
+    if specs.is_empty() || specs.len() > 4 {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let mut work = 0.;
+    let mut cells = 0.;
+    for spec in specs {
+        spec.compile()
+            .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+        let m = &spec.model;
+        let count = (spec.duration / spec.step).ceil();
+        work += count * (m.reactions.len() + m.exchanges.len() + m.species.len()) as f64;
+        cells += (count / spec.every as f64 + 2.) * (m.species.len() + 1) as f64;
+    }
+    if work > 2e8 || cells > 1e6 {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
     let mut tx = lab.db.begin().await.map_err(unavailable)?;
@@ -57,7 +74,7 @@ async fn submit(
         .execute(&mut *tx)
         .await
         .map_err(unavailable)?;
-    let value = json!(spec);
+    let value = json!(input);
     let id: String = if let Some(row) =
         sqlx::query("SELECT id,spec=$3 AS same FROM jobs WHERE owner=$1 AND request_key=$2")
             .bind(owner)
@@ -92,7 +109,7 @@ async fn status(
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Response<Json<Value>> {
-    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'reason',reason,'created',created,'expires',expires,'method',spec->>'method','sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE owner=$1 AND id=$2 AND expires>now()")
+    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'reason',reason,'created',created,'expires',expires,'method',coalesce(spec->>'method','batch'),'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE owner=$1 AND id=$2 AND expires>now()")
  .bind(auth(&lab,&h)?).bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 async fn result(

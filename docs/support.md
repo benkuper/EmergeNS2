@@ -15,6 +15,12 @@ The static site and optional lab use the same Rust engine. All functionality is 
 | Extensibility | Selection scripts, TSV, observer, feed expressions, isolated statistics | demo.spec.ts, offline.spec.ts, abi.test.ts | Single installed package, restricted form and output types. No marketplace or public trust review. |
 | Automation | Shared CLI, Wasm, PostgreSQL jobs, polling and SSE | core.test.ts, research.test.ts, lab.spec.ts, services/api/src/tests.rs | Approved operators run native solvers separately. No public hosting. |
 
+## Measurement notes
+
+After `pnpm wasm` and installing Playwright's three browsers, run `node scripts/benchmark.mjs` to refresh [benchmark.json](review/benchmark.json). The harness compares Rust release and browser Wasm with the same digest, event count and endpoint checks. Each case records the first timed integration followed by 20 repetitions. The timer excludes engine loading, model compilation, result serialization and plotting. The byte estimate covers dense f64 sample columns. Peak process memory and startup need separate measurement.
+
+On the recorded Windows host, the 100-species chain median was 4.435 ms native, 6 ms in Chromium, 52 ms in Firefox and 10 ms in WebKit. Firefox exceeded the proposed 2× investigation threshold across all six cases. Several WebKit cases also exceeded it. These headless measurements warrant profiling before automatic provider selection. They do not predict performance on other devices.
+
 ## Before v1
 
-Record the scientific decisions and independent reproduction in [the review packet](review/README.md). Extend the evidence with a physical low-memory device, browser and native timing envelopes, storage exhaustion, and a lab operator’s retention and recovery review. Validate the author workflow with a new contributor. Review distribution licenses, package sandbox and solver isolation. Do not infer proof of absence from an empty search.
+Record the scientific decisions and independent reproduction in [the review packet](review/README.md). See [timing evidence](review/benchmark.json). Extend the evidence with a physical low-memory device, storage exhaustion, and a lab operator’s retention and recovery review. Validate the author workflow with a new contributor. Review distribution licenses, package sandbox and solver isolation. Do not infer proof of absence from an empty search.

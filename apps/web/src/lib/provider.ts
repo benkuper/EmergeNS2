@@ -1,5 +1,4 @@
 import type { RunSpec, ResultManifest } from '@core/contracts/types'
-import { validResult } from '@core/contracts/validate.js'
 import { estimate, validate } from '@core/workbench'
 export function start(
   spec: RunSpec,
@@ -47,6 +46,7 @@ export async function discover(base: string) {
     signal: AbortSignal.timeout(3000),
   })
   const c = await r.json()
-  if (c.protocolMajor !== 1 || !c.methods.includes('euler')) throw Error('Incompatible lab API')
-  return { apiBase, ...{ retention: c.retentionHours } }
+  if (c.protocolMajor !== 1 || !c.durable || !Array.isArray(c.methods) || !c.methods.includes('euler'))
+    throw Error('Incompatible lab API')
+  return { apiBase, retention: c.retentionHours, batch: c.maxBatch ?? 1, methods: c.methods }
 }
