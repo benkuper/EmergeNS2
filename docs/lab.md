@@ -42,6 +42,10 @@ Run the ignored API test with a disposable PostgreSQL instance and schema creati
 
 During an outage restore database capacity and health first. Compose restarts failed workers automatically. For a manually launched worker, restart `cargo run -p runner` if it exited. Inspect the job with the original identity, use the stored cursor to resume, and compare the chunk digest to the status. Reuse the same submission key and payload during the retention window. Once the job expires the same key creates a new run. A terminal failed job requires an explicit new submission.
 
+## Upgrade or roll back the lab
+
+Drain active jobs if practical and back up the dedicated PostgreSQL database before upgrading. Keep the prior image, static ZIP and environment settings. Stop API and runner together, rebuild the lab from the desired tag, and start both with the matching static build. Startup applies additive changes to the job and event tables. A simulation already stored by the earlier preview can still be read. An older runner cannot execute a study job. Before rollback, finish or cancel queued and running studies with the current API. Keep the backup when study evidence must remain available. Once the service starts, run the provider comparison with a disposable identity and resume one known job with its original identity.
+
 ## Approved statistics
 
 The operator selects a reviewed ABI 1 module as approved.wasm in a dedicated directory and pins its digest in APPROVED_SHA256. Supply an array of numbers on stdin to `runner block`. The interpreter uses fuel and memory limits and no imports. Keep this operation separate from the API. Example with the Compose runner image after building and setting the digest:
