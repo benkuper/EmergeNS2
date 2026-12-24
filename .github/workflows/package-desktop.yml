@@ -1,6 +1,13 @@
 name: Package desktop
 
 on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Desktop package to verify
+        required: true
+        type: choice
+        options: [windows-x64, linux-x64]
   workflow_call:
     inputs:
       platform:
@@ -16,7 +23,7 @@ on:
 jobs:
   package:
     name: Package ${{ inputs.platform }}
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || (inputs.platform == 'windows-x64' && 'windows-2022' || 'ubuntu-24.04') }}
     env:
       EMERGENS_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
@@ -41,7 +48,7 @@ jobs:
           cache: pnpm
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
-          targets: ${{ inputs.rust-targets }}
+          targets: ${{ inputs.rust-targets || (inputs.platform == 'windows-x64' && 'wasm32-unknown-unknown,x86_64-pc-windows-msvc' || 'wasm32-unknown-unknown,x86_64-unknown-linux-gnu') }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |

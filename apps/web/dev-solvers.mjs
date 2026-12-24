@@ -1,9 +1,13 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, mkdtemp, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import * as zlib from 'node:zlib'
 
 const exec = promisify(execFile)
 const msys = 'https://mirror.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-'
@@ -89,21 +93,42 @@ export async function prepareWindowsSolvers(repo, signal) {
     for (const result of downloads) {
       if (result.status === 'rejected') throw result.reason
     }
+    const tarExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
     const tar = (file, directory, ...files) =>
-      exec('tar.exe', ['-xf', file, '-C', directory, ...files], { signal, windowsHide: true })
+      exec(tarExe, ['-xf', file, '-C', directory, ...files], { signal, windowsHide: true })
     await tar(pythonZip, pythonDir)
-    for (const { file } of packages) await tar(file, staging, 'ucrt64/bin')
+    for (const { file } of packages) {
+      if (typeof zlib.createZstdDecompress === 'function') {
+        const plainTar = file.slice(0, -4)
+        await pipeline(
+          createReadStream(file),
+          zlib.createZstdDecompress(),
+          createWriteStream(plainTar),
+          { signal },
+        )
+        await tar(plainTar, staging, 'ucrt64/bin')
+        await rm(plainTar)
+      } else {
+        await tar(file, staging, 'ucrt64/bin')
+      }
+    }
     for (const file of [pythonZip, ...packages.map(({ file }) => file)]) await rm(file)
     await rmdir(archives)
-    try {
-      await rename(staging, cache)
-    } catch (error) {
-      // Another launcher may have finished seeding the same cache.
-      if (!(await stat(python).catch(() => null))) throw error
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(staging, cache)
+        break
+      } catch (error) {
+        // Another launcher can publish the cache while Windows scans the extracted binaries.
+        if (await stat(python).catch(() => null)) break
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= 20) throw error
+        await delay(250, undefined, { signal })
+      }
     }
     return await checkSolvers(repo, signal, python, bin)
   } finally {
-    if (dirname(staging) === dirname(cache)) await rm(staging, { recursive: true, force: true })
+    if (dirname(staging) === dirname(cache))
+      await rm(staging, { recursive: true, force: true, maxRetries: 5 })
   }
 }
 

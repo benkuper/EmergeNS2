@@ -163,11 +163,12 @@ fn database_command(runtime: &Path, binary: &str) -> Command {
 }
 
 struct Postgres {
+    #[cfg(not(windows))]
     child: Child,
     data: PathBuf,
     runtime: PathBuf,
     #[cfg(windows)]
-    _job: std::os::windows::io::OwnedHandle,
+    job: Option<std::os::windows::io::OwnedHandle>,
 }
 
 impl Postgres {
@@ -206,26 +207,59 @@ impl Postgres {
         let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
             .local_addr()?
             .port();
-        let log = File::create(state.join("postgres.log"))?;
-        let mut command = database_command(runtime, "postgres");
-        command
-            .arg("-D")
-            .arg(&data)
-            .args(["-h", "127.0.0.1", "-p", &port.to_string()])
-            .stdin(Stdio::null())
-            .stdout(log.try_clone()?)
-            .stderr(log);
-        #[cfg(windows)]
-        let (child, job) = windows_child(command)?;
+        let log = state.join("postgres.log");
         #[cfg(not(windows))]
-        let child = command.spawn()?;
+        let child = {
+            let log = File::create(log)?;
+            database_command(runtime, "postgres")
+                .arg("-D")
+                .arg(&data)
+                .args(["-h", "127.0.0.1", "-p", &port.to_string()])
+                .stdin(Stdio::null())
+                .stdout(log.try_clone()?)
+                .stderr(log)
+                .spawn()?
+        };
+        #[cfg(windows)]
+        let job = {
+            // pg_ctl drops administrative privileges before it starts PostgreSQL.
+            let startup_log = state.join("postgres-start.log");
+            let output = File::create(&startup_log)?;
+            let mut command = database_command(runtime, "pg_ctl");
+            command
+                .arg("-D")
+                .arg(&data)
+                .args(["start", "-w", "-t", "10", "-o"])
+                .arg(format!("-h 127.0.0.1 -p {port}"))
+                .arg("-l")
+                .arg(&log)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(output);
+            let (mut launcher, job) = windows_child(command)?;
+            // The server can inherit pg_ctl's handles. Wait for the process, not pipe EOF.
+            if !launcher.wait()?.success() {
+                return Err(io::Error::other(format!(
+                    "Local Lab database did not start. See {}: {}\n{}",
+                    log.display(),
+                    fs::read_to_string(startup_log).unwrap_or_default(),
+                    fs::read_to_string(&log).unwrap_or_default()
+                )));
+            }
+            if let Err(error) = track_postmaster(&job, &data) {
+                stop_database(runtime, &data);
+                return Err(error);
+            }
+            Some(job)
+        };
         Ok((
             Self {
+                #[cfg(not(windows))]
                 child,
                 data,
                 runtime: runtime.to_owned(),
                 #[cfg(windows)]
-                _job: job,
+                job,
             },
             port,
             password,
@@ -233,16 +267,25 @@ impl Postgres {
     }
 
     fn stop(&mut self) {
+        #[cfg(not(windows))]
         if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = database_command(&self.runtime, "pg_ctl")
-                .arg("-D")
-                .arg(&self.data)
-                .args(["stop", "-m", "fast", "-w", "-t", "8"])
-                .output();
+            stop_database(&self.runtime, &self.data);
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
+        #[cfg(windows)]
+        if let Some(_job) = self.job.take() {
+            stop_database(&self.runtime, &self.data);
+        }
     }
+}
+
+fn stop_database(runtime: &Path, data: &Path) {
+    let _ = database_command(runtime, "pg_ctl")
+        .arg("-D")
+        .arg(data)
+        .args(["stop", "-m", "fast", "-w", "-t", "8"])
+        .output();
 }
 
 impl Drop for Postgres {
@@ -286,4 +329,40 @@ fn windows_child(mut command: Command) -> io::Result<(Child, std::os::windows::i
         }
         Ok((child, job))
     }
+}
+
+#[cfg(windows)]
+fn track_postmaster(job: &std::os::windows::io::OwnedHandle, data: &Path) -> io::Result<()> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::{
+        JobObjects::{AssignProcessToJobObject, IsProcessInJob},
+        Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE},
+    };
+
+    let pid = fs::read_to_string(data.join("postmaster.pid"))?
+        .lines()
+        .next()
+        .and_then(|line| line.parse().ok())
+        .filter(|&pid| pid != 0)
+        .ok_or_else(|| io::Error::other("Local Lab database did not report its process ID"))?;
+    // pg_ctl may already have launched the server by the time it joins the job.
+    unsafe {
+        let process = OpenProcess(
+            PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA | PROCESS_TERMINATE,
+            0,
+            pid,
+        );
+        if process.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let process = OwnedHandle::from_raw_handle(process);
+        let mut assigned = 0;
+        if IsProcessInJob(process.as_raw_handle(), job.as_raw_handle(), &mut assigned) == 0
+            || (assigned == 0
+                && AssignProcessToJobObject(job.as_raw_handle(), process.as_raw_handle()) == 0)
+        {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
 }
