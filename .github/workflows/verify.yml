@@ -14,6 +14,7 @@ jobs:
     services:
       postgres:
         image: postgres:17
+        options: --tmpfs /test-output:rw,size=1m,uid=999,gid=999,mode=0700
         env:
           POSTGRES_PASSWORD: ci
         ports:
@@ -39,6 +40,7 @@ jobs:
       - run: cargo test -p api -- --ignored
         env:
           DATABASE_URL: postgres://postgres:ci@localhost/postgres
+          LAB_CI_CAPPED_VOLUME: '1'
       - run: pnpm build && pnpm check && pnpm test
       - run: pnpm exec playwright install --with-deps chromium
       - run: node apps/web/check-storage.mjs

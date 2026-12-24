@@ -40,7 +40,10 @@ async fn request(
     let res = app(l.clone()).oneshot(req).await.unwrap();
     (
         res.status().as_u16(),
-        to_bytes(res.into_body(), 1000000).await.unwrap().to_vec(),
+        to_bytes(res.into_body(), 12_000_000)
+            .await
+            .unwrap()
+            .to_vec(),
     )
 }
 #[tokio::test]
@@ -251,7 +254,24 @@ async fn check_replay(lab: &Lab, url: &str, id: &str) {
 async fn check_storage_failure(lab: &Lab, key: &str, spec: &str) {
     // Fault injection is scoped to the disposable test job. The database
     // raises the disk_full SQLSTATE during atomic batch publication.
-    let payload = format!("[{spec},{}]", spec.replace("42", "43"));
+    let capped = std::env::var("LAB_CI_CAPPED_VOLUME").as_deref() == Ok("1");
+    let payload = if capped {
+        // Two 16-species outputs at 5001 times exceed the isolated 1 MiB
+        // volume without filling any drive or the normal PostgreSQL volume.
+        let mut recipe: Value = serde_json::from_str(spec).unwrap();
+        let mut species = vec![recipe["model"]["species"][0].clone()];
+        for i in 1..16 {
+            let mut item = species[0].clone();
+            item["id"] = json!(format!("S{i}"));
+            species.push(item);
+        }
+        recipe["model"]["species"] = json!(species);
+        recipe["duration"] = json!(5);
+        recipe["every"] = json!(1);
+        json!([recipe, recipe]).to_string()
+    } else {
+        format!("[{spec},{}]", spec.replace("42", "43"))
+    };
     let (code, _) = call(lab, "alice", "POST", "", key, &payload).await;
     assert_eq!(code, 202);
     let db = &lab.db;
@@ -264,10 +284,26 @@ async fn check_storage_failure(lab: &Lab, key: &str, spec: &str) {
         404
     );
     assert!(id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'));
+    let fault = if capped {
+        sqlx::query("CREATE TABLESPACE test_output LOCATION '/test-output'")
+            .execute(db)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE test_samples (artifact bytea) TABLESPACE test_output;
+            ALTER TABLE test_samples ALTER COLUMN artifact SET STORAGE EXTERNAL;",
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        "INSERT INTO test_samples VALUES (NEW.artifact); RETURN NEW;"
+    } else {
+        "RAISE EXCEPTION 'injected storage failure' USING ERRCODE='53100';"
+    };
     sqlx::raw_sql(&format!(
         "
         CREATE OR REPLACE FUNCTION test_storage_fault() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN RAISE EXCEPTION 'injected storage failure' USING ERRCODE='53100'; END $$;
+        BEGIN {fault} END $$;
         CREATE OR REPLACE TRIGGER test_storage_fault BEFORE UPDATE OF artifact ON jobs
         FOR EACH ROW WHEN (NEW.id='{id}') EXECUTE FUNCTION test_storage_fault();"
     ))
@@ -279,6 +315,16 @@ async fn check_storage_failure(lab: &Lab, key: &str, spec: &str) {
         .execute(db)
         .await
         .unwrap();
+    if capped {
+        sqlx::query("DROP TABLE test_samples")
+            .execute(db)
+            .await
+            .unwrap();
+        sqlx::query("DROP TABLESPACE test_output")
+            .execute(db)
+            .await
+            .unwrap();
+    }
     let err = result.unwrap_err();
     assert_eq!(
         err.as_database_error().unwrap().code().as_deref(),
