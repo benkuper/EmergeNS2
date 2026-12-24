@@ -67,6 +67,7 @@ test('grid playback matches CSV, block mean and ensemble', async ({ page }, info
   await page.getByLabel('Method').selectOption('ssa')
   await page.getByLabel('Volume · L').fill('1e-16')
   await click('Run')
+  await expect(page.getByText('Runs · 5', { exact: true })).toBeVisible()
   await tab('Stats')
   const summary = page.getByRole('region', { name: 'Run summary' })
   await expect(summary.getByText(/^SSA · Model revision/)).toBeVisible()

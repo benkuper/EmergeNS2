@@ -18,6 +18,10 @@ import { prepareWindowsSolvers } from '../apps/web/dev-solvers.mjs'
 
 const cache = resolve('target/desktop/lab')
 const pythonRelease = '3.13.18+20261215'
+const macZ3 = {
+  x64: 'd95519c4f3ed9393bb5f996e514c8f177bb148989bdfc32e95587f0307c4e7b0',
+  arm64: '41828fa07d5cb77bfaee326e8e6dac074f26329c09c633f9e66012bb917cf8ae',
+}
 const pythonTargets = {
   'linux-x64': [
     'x86_64-unknown-linux-gnu',
@@ -41,18 +45,23 @@ export function labArchive(arch) {
   return join(dir, readFileSync(join(dir, 'archive.txt'), 'utf8').trim())
 }
 
+async function downloadArchive(url, expected, file) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(120_000) })
+  if (!response.ok) throw Error(`Could not download ${url} (${response.status})`)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  if (hash(bytes) !== expected) throw Error(`Archive checksum mismatch for ${url}`)
+  writeFileSync(file, bytes)
+}
+
 async function stagePython(root, work) {
   const [target, expected] = pythonTargets[process.platform + '-' + process.arch]
   const asset = `cpython-${pythonRelease}-${target}-install_only_stripped.tar.gz`
-  const response = await fetch(
-    `https://github.com/astral-sh/python-build-standalone/releases/download/20261215/${asset}`,
-    { signal: AbortSignal.timeout(120_000) },
-  )
-  if (!response.ok) throw Error(`Could not download ${asset} (${response.status})`)
-  const bytes = Buffer.from(await response.arrayBuffer())
-  if (hash(bytes) !== expected) throw Error('Python archive checksum mismatch')
   const archive = join(work, 'python.tar.gz')
-  writeFileSync(archive, bytes)
+  await downloadArchive(
+    `https://github.com/astral-sh/python-build-standalone/releases/download/20261215/${asset}`,
+    expected,
+    archive,
+  )
   exec('tar', ['-xf', archive, '-C', root])
 }
 
@@ -104,15 +113,20 @@ async function stageSolvers(root, work) {
     const msolve = join(bin, 'msolve')
     const library = join(root, 'solver', 'lib')
     if (process.platform === 'darwin') {
-      for (const [name, path] of [
-        ['z3', z3],
-        ['msolve', msolve],
-      ]) {
-        const prefix = exec('brew', ['--prefix', name], { encoding: 'utf8', stdio: 'pipe' }).trim()
-        copyFileSync(join(prefix, 'bin', name), path)
-      }
-      exec('dylibbundler', ['-b', '-x', z3, '-x', msolve, '-d', library, '-p', '@loader_path/../lib/'])
-      for (const path of [z3, msolve, ...readdirSync(library).map((name) => join(library, name))]) {
+      const release = `z3-4.16.0-${process.arch}-osx-15.7.3`
+      const archive = join(work, 'z3.zip')
+      await downloadArchive(
+        `https://github.com/Z3Prover/z3/releases/download/z3-4.16.0/${release}.zip`,
+        macZ3[process.arch],
+        archive,
+      )
+      exec('tar', ['-xf', archive, '-C', work, `${release}/bin/z3`, `${release}/LICENSE.txt`])
+      copyFileSync(join(work, release, 'bin', 'z3'), z3)
+      copyFileSync(join(work, release, 'LICENSE.txt'), join(root, 'solver', 'Z3-LICENSE.txt'))
+      const prefix = exec('brew', ['--prefix', 'msolve'], { encoding: 'utf8', stdio: 'pipe' }).trim()
+      copyFileSync(join(prefix, 'bin', 'msolve'), msolve)
+      exec('dylibbundler', ['-b', '-x', msolve, '-d', library, '-p', '@loader_path/../lib/'])
+      for (const path of [msolve, ...readdirSync(library).map((name) => join(library, name))]) {
         const links = exec('otool', ['-L', path], { encoding: 'utf8', stdio: 'pipe' })
         if (/^\s*\/(opt\/homebrew|usr\/local)\//m.test(links))
           throw Error(`The bundled library still points at Homebrew: ${path}\n${links}`)
