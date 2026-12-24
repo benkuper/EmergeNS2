@@ -17,6 +17,10 @@ All operations except capabilities require Authorization with a Bearer token. PO
 
 The preview stores private artifacts in PostgreSQL. Jobs expire after 24 hours. Limits are two active and 32 retained jobs per owner, one million sample cells, 120 seconds per attempt and three attempts. A lease expires after 30 seconds. Cancellation prevents publication immediately, and the worker observes it between batches. Run `cargo test -p api -- --ignored` only with a disposable database and no live runners.
 
+## Provider comparison
+
+With a disposable lab, set `LAB_TEST_URL` to its origin, supply `LAB_TEST_TOKEN`, build the Wasm engine and run `node scripts/check-providers.mjs`. The CI Compose job does this on a clean installation. The script sends a truncated document before submitting a four-run batch twice with the same key. It checks the original input digest, engine version, sample grid, RNG and termination against the native CLI and browser Wasm. It compares all concentrations with tolerance 1e-10 × (1 + |value|), verifies SSA channel order and event times to 1e-10 s, checks every binary sample and the checksum, and deletes the test job. The fixtures cover Euler, environmental noise, direct SSA and unequal-volume diffusion.
+
 ## Failure and recovery drill
 
 Run the ignored API test with a disposable PostgreSQL instance and schema creation privileges. It installs a trigger confined to one batch to inject SQLSTATE 53100 (disk full) on publication, verifies that no artifact or terminal event leaked, expires the lease and checks that only the replacement attempt publishes. It also checks cursor replay, concurrent retries after expiry, cancellation, deletion, ownership, exhausted retries and the exact binary sample order. The trigger simulates a failed write. A real disk outage can prevent PostgreSQL itself from starting.
