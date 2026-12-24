@@ -27,6 +27,21 @@ On the recorded Windows host, the 100-species chain median was 4.435 ms native, 
 
 The [lab drill](lab.md#failure-and-recovery-drill) checks a failed PostgreSQL write during batch publication. It checks recovery, checksum, cursor replay and retention. Run `node apps/web/check-storage.mjs` after installing Chromium to exercise a real origin quota override and an injected IndexedDB commit failure. Both checks verify the previous draft and its chunks survive, the failed save leaves no extra chunks, and a retry succeeds once capacity is available. These checks use a disposable browser profile. The CI lab exercises an isolated, full 1 MiB output filesystem. It leaves the main database volume available.
 
+### Euler sweep benchmark
+
+Run `node scripts/benchmark-sweep.mjs` after installing Playwright Chromium. The script starts a local Vite server and compares a single reusable Wasm worker, a pool of up to four Wasm workers, and WebGPU on a 10-species chain with 10,000 Euler steps. Timings cover worker startup or reuse, integration, result transfer and construction of the endpoint plot. The benchmark checks concentrations against f64, verifies conservation, and checks a second model with repeated reactants, a fixed species, a source and sink, and a partial final step. Use `--software` to check the shader through SwiftShader. Use hardware for performance measurements.
+
+In Chromium 149 on the Windows reference laptop with Intel Xe LPG graphics, warm median times to a plotted result were:
+
+| Trials | Wasm serial | Wasm pool | WebGPU |
+|---:|---:|---:|---:|
+| 1 | 3.3 ms | 1.8 ms | 100.2 ms |
+| 32 | 24.7 ms | 10.2 ms | 101.3 ms |
+| 256 | 234.3 ms | 72.1 ms | 99.8 ms |
+| 1,024 | 786.2 ms | 316.0 ms | 100.4 ms |
+
+Across seven warm runs per case, the largest endpoint difference from f64 was 0.000017 µM. The first 1,024-trial WebGPU run took 160.6 ms. These timings describe one workload and GPU.
+
 ### Published workbench startup
 
 Run `node scripts/measure-startup.mjs https://benkuper.github.io/EmergeNS2/ startup.json` after installing Chromium. The script starts ten fresh contexts with a 20 Mbps link and 50 ms added latency. It measures from navigation to an editable starting concentration and actionable Run control. HTTP cache and service workers are disabled. The measurement does not control upstream caches or system DNS.

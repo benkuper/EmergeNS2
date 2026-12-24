@@ -2,6 +2,7 @@
 from decimal import Decimal
 from fractions import Fraction
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -46,9 +47,16 @@ def check(s):
     return species, m["reactions"]
 
 
+def solver_program(name):
+    folder = os.environ.get("LAB_SOLVER_BIN")
+    if folder:
+        return str(Path(folder, name + (".exe" if os.name == "nt" else "")))
+    return name
+
+
 def solve(program, args, folder, data=None, timeout=10):
     try:
-        process = subprocess.run([program, *args], input=data, text=True, cwd=folder,
+        process = subprocess.run([solver_program(program), *args], input=data, text=True, cwd=folder,
                                  capture_output=True, timeout=timeout)
         return process.stdout if process.returncode == 0 else None
     except (subprocess.TimeoutExpired, OSError):

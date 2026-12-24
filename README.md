@@ -8,16 +8,26 @@ Development preview. Scientific conventions and release evidence require review.
 
 [Capability matrix](docs/support.md) · [Using extensions](docs/extensions.md) · [Simulation methods](docs/dynamics.md) · [Lab deployment](docs/lab.md) · [Analysis](docs/analysis.md) · [Review packet](docs/review/README.md)
 
+## Desktop downloads
+
+Download EmergeNS2 from the [workbench home page](https://benkuper.github.io/EmergeNS2/). The desktop app bundles the workbench, example projects, and Wasm simulation engine for offline use.
+
+- **Windows x64**. Run the portable executable on systems with WebView2. The per-user offline setup executable includes WebView2 for systems that need it.
+- **macOS Universal**. Open the disk image and drag EmergeNS2 to Applications. The app supports Intel and Apple Silicon. Gatekeeper can block builds published without Developer ID signing and notarization.
+- **Linux x64**. Mark the AppImage executable and launch it. On systems without FUSE, extract the Linux archive and launch `AppRun` from the extracted directory.
+
+The app opens in a native window. Choose **Workbench → Open in browser** to use your default browser. Keep EmergeNS2 running while you use the browser. The app and browser use separate storage profiles. Use **Save JSON** or **Archive** to transfer projects between them.
+
 ## Browser and server modes
 
-Both modes use the same workbench. **This device** runs locally by default, including on GitHub Pages and in a lab deployment. A configured private lab also offers **Lab server** as a run location. The comparison describes the intended behavior. See [delivery status](STATUS.md) for what has passed validation so far.
+Click **Run** to simulate or **Analyze** in Studies to analyze the current model. Automatic runs use this device for routine simulations and use a connected local Lab for longer runs when it supports the method. Analyze uses available native solvers and Lab studies, with browser computation available offline. See [delivery status](STATUS.md) for what has passed validation so far.
 
 |                      | Browser mode · This device                                                                                                                                                                                      | Server mode · Lab server                                                                                                                                                                                                                                      |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Workload size        | Run routine Euler, noise, and Gillespie simulations, deterministic diffusion on small grids, and small batches of runs. Device memory, output limits, and browser storage quotas constrain job size.            | Native workers can handle larger batches, grids, and studies for supported methods. The lab enforces job, runtime, and output limits.                                                                                                                         |
 | Closing the tab      | The browser can suspend or stop a run when you leave. Supported runs can resume from their last compatible saved checkpoint.                                                                                    | Submitted jobs can continue while you disconnect. Reconnect with the same lab identity to check progress and retrieve results within the retention window.                                                                                                    |
 | Research and solvers | Core and steady-state searches are bounded or numerical. An empty result can be inconclusive. Small escape ensembles and non-equilibrium potential (NEP) path studies run locally within their compute budgets. | Supported studies can run as durable jobs. An optional solver profile adds Z3 for bounded autocatalytic core searches and msolve for supported polynomial steady-state systems. Any completeness claim applies only to the solver's stated domain and bounds. |
-| Data and access      | Local runs require no account and keep model inputs on your device. Cached app assets support offline use. Browser storage can be evicted, so export projects and results you want to keep.                     | Submission requires a lab token and your approval to send the required model and run inputs. Jobs and artifacts are private to the submitting identity and expire under the lab's retention policy.                                                           |
+| Data and access      | Local runs require no account and keep model inputs on your device. Cached app assets support offline use. Browser storage can be evicted, so export projects and results you want to keep.                     | The local Lab connects automatically. Private deployments use a lab token. Jobs and artifacts are private to the submitting identity and expire under the lab's retention policy. |
 | Extensions           | Installed scripts and packages run locally within sandbox and resource limits.                                                                                                                                  | The workbench still runs local extensions on your device. Server computation uses providers approved by the lab operator.                                                                                                                                     |
 
 Spatial support is limited to deterministic diffusion in both modes. For supported model and solver combinations, see [simulation methods](docs/dynamics.md) and [analysis](docs/analysis.md). For setup and job limits, see [lab deployment](docs/lab.md).
@@ -29,7 +39,7 @@ Use Node 22.14+, pnpm 10.34.10, Rust 1.95 via rustup, and a native linker.
 Run the web app from the repository root.
 
 - `pnpm dev` runs simulations in the browser with Wasm.
-- `pnpm dev --server` starts local PostgreSQL, the Rust Lab API, the job runner, and Vite. Choose **Lab server** under **Run location** and use the token printed in the terminal. See [local lab setup](docs/lab.md#local-development).
+- `pnpm dev --server` starts local PostgreSQL, the Rust Lab API, the job runner, and Vite. It also enables Z3 and msolve when the local solver setup succeeds. Open the loopback Vite URL and click **Run** or **Analyze**. See [local lab setup](docs/lab.md#local-development).
 
 Both commands install workspace dependencies, prepare the Rust Wasm target and bindings tool if needed, and start Vite. Open the URL it prints. Vite applies frontend edits as you save. Add `--watch` to either command to rebuild Wasm and reload the browser when its Rust sources or build inputs change.
 
@@ -53,6 +63,10 @@ The import uses the saved reaction network, rates, and run settings when availab
 ## Build preview downloads
 
 From a clean checkout after installing dependencies, run `pnpm package:preview` and `node scripts/check-preview.mjs` with Playwright Chromium installed. The packer rebuilds Wasm, creates static ZIPs for the domain root and `/EmergeNS2/`, collects dependency notices, packs the example extension and review materials, and writes SHA-256 checksums in `target/preview`. It finishes with a root build for Compose. The smoke test opens each ZIP in an isolated browser, runs the example and checks for unexpected network requests. Publishing remains a separate release decision.
+
+Run `pnpm package:desktop` on the target operating system to produce its Tauri bundle and SHA-256 checksum in `target/desktop/downloads`. Install the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the host. For the universal macOS bundle, also run `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
+
+The Pages workflow exports all desktop bundles as Actions artifacts and publishes the same downloads with the browser workbench. For signed and notarized Mac downloads, configure `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID` as Actions secrets. See [Tauri’s macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
 
 ## GitHub Pages
 

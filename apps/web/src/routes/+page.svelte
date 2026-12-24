@@ -7,9 +7,11 @@
   import core from '../../../../fixtures/autocatalysis.json'
   const desktopDownloads = import.meta.env.VITE_DESKTOP_DOWNLOADS
     ? [
-        ['Windows x64', 'EmergeNS2-Windows-x64-Setup.exe'],
+        ['Windows x64', 'EmergeNS2-Windows-x64.exe'],
+        ['Windows x64 offline setup', 'EmergeNS2-Windows-x64-Setup.exe'],
         ['macOS Universal', 'EmergeNS2-macOS-Universal.dmg'],
         ['Linux x64', 'EmergeNS2-Linux-x64.AppImage'],
+        ['Linux x64 archive', 'EmergeNS2-Linux-x64.tar.gz'],
       ]
     : []
   const examples = [
@@ -44,7 +46,8 @@
       {#if desktopDownloads.length}
         <div class="downloads" aria-label="Desktop downloads" role="group">
           {#each desktopDownloads as [platform, file]}
-            <a href="{base}/downloads/{file}" download><Download size={16} />{platform}</a>
+            <a href="{base}/downloads/{file}" rel="external" download><Download size={16} />{platform}</a
+            >
           {/each}
         </div>
       {/if}

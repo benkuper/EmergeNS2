@@ -2,17 +2,20 @@
   import type { RunSpec } from '@core/contracts/types'
   import { grid } from '@core/workbench/grid'
   import type { LabCapabilities } from './provider'
+  import EulerSweep from './EulerSweep.svelte'
   import PanelViews from './PanelViews.svelte'
   import Research from './Research.svelte'
   let {
     spec,
     lab,
+    findLab,
     restart,
     submit,
     fail,
   }: {
     spec: RunSpec
     lab: LabCapabilities | null
+    findLab: () => Promise<LabCapabilities | null>
     restart: (values: number[]) => void
     submit: (inputs: RunSpec[]) => void
     fail: (e: unknown) => void
@@ -50,7 +53,7 @@
 />
 
 {#snippet analysis()}
-  <Research {spec} {lab} {restart} />
+  <Research {spec} {lab} {findLab} {restart} />
 {/snippet}
 
 {#snippet initialConditions()}
@@ -66,6 +69,7 @@
     </tbody>
   </table>
   <button onclick={ensemble}>Run local series</button>
+  <EulerSweep {spec} />
 {/snippet}
 
 {#snippet spatialGrid()}

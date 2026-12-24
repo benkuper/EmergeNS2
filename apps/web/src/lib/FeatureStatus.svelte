@@ -6,6 +6,7 @@
     exceedsLocalRunLimit,
     localAnalysisLimitSeconds,
     localRunLimits,
+    supportsNativeAnalysis,
     type LabCapabilities,
   } from './provider'
 
@@ -28,8 +29,7 @@
   const labStudies = $derived(supportedNames(studyNames, lab?.studies))
   const labZ3 = $derived(supportedNames(z3Names, lab?.nativeSolvers))
   const labMsolve = $derived(lab?.nativeSolvers.includes('polynomial'))
-  const dynamicSpecies = $derived(spec.model.species.filter((species) => !species.fixed).length)
-  const msolveModelSupported = $derived(dynamicSpecies >= 1 && dynamicSpecies <= 8)
+  const msolveModelSupported = $derived(lab && supportsNativeAnalysis(spec, lab, 'polynomial'))
 
   function supportedNames(names: Record<string, string>, advertised: string[] | undefined) {
     return Object.entries(names)
@@ -81,7 +81,7 @@
         'Lab runs',
         Number.isFinite(lab.retention) ? 'limited' : 'available',
         Number.isFinite(lab.retention) ? `${lab.retention} h retention` : 'Available',
-        'Lab jobs require an access token.',
+        lab.automatic ? 'Automatic access is ready.' : 'Private lab jobs use a lab token.',
       )}
     {:else}
       {@render chip('Lab runs', 'unavailable', lab ? 'Method unsupported' : 'Unavailable')}

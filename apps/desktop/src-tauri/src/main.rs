@@ -19,10 +19,10 @@ fn main() {
             }
         }))
         .setup(|app| {
-            let url = site::start(app.asset_resolver())?;
+            let url = site::start(app.asset_resolver(), &app.path().app_config_dir()?)?;
             let open_browser =
                 MenuItem::with_id(app, BROWSER_MENU, "Open in browser", true, None::<&str>)?;
-            let menu = Menu::default(app)?;
+            let menu = Menu::default(app.handle())?;
             // macOS reserves the first submenu for the application.
             menu.insert(
                 &Submenu::with_items(app, "Workbench", true, &[&open_browser])?,
@@ -31,6 +31,7 @@ fn main() {
             app.set_menu(menu)?;
 
             let origin = url.origin();
+            let browser_url = url.clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
                 .title("EmergeNS2")
                 .inner_size(1400.0, 900.0)
@@ -39,10 +40,11 @@ fn main() {
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .on_menu_event(move |_, event| {
                     if event.id() == BROWSER_MENU {
-                        let _ = open::that_detached(url.as_str());
+                        let _ = open::that_detached(browser_url.as_str());
                     }
                 })
                 .build()?;
+            println!("EmergeNS2 workbench: {url}");
             Ok(())
         })
         .run(tauri::generate_context!())

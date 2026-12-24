@@ -1,4 +1,10 @@
-use std::{collections::HashSet, io, net::TcpListener};
+use std::{
+    collections::HashSet,
+    fs, io,
+    net::{Ipv4Addr, TcpListener},
+    path::Path,
+    sync::Arc,
+};
 
 use axum::{
     Router,
@@ -9,28 +15,46 @@ use axum::{
 };
 use tauri::{AssetResolver, Url, Wry};
 
-// Keep the origin stable so IndexedDB can reopen the same workspace after a restart.
-const ADDRESS: &str = "127.0.0.1:49327";
+const DEFAULT_PORT: u16 = 17839;
 
-#[derive(Clone)]
 struct Site {
     assets: AssetResolver<Wry>,
-    paths: std::sync::Arc<HashSet<String>>,
+    paths: HashSet<String>,
+    authority: String,
 }
 
-pub fn start(assets: AssetResolver<Wry>) -> io::Result<Url> {
+fn bind(config: &Path) -> io::Result<TcpListener> {
+    let port_file = config.join("workbench-port");
+    let saved = fs::read_to_string(&port_file)
+        .ok()
+        .and_then(|value| value.trim().parse::<u16>().ok())
+        .filter(|port| *port != 0);
+    // Keep the origin stable for IndexedDB, even when the default port was unavailable.
+    let listen = |port| TcpListener::bind((Ipv4Addr::LOCALHOST, port));
+    let listener = listen(saved.unwrap_or(DEFAULT_PORT)).or_else(|_| listen(0))?;
+    let port = listener.local_addr()?.port();
+    if saved != Some(port) {
+        fs::create_dir_all(config)?;
+        let temporary = port_file.with_extension("tmp");
+        fs::write(&temporary, port.to_string())?;
+        fs::rename(temporary, port_file)?;
+    }
+    Ok(listener)
+}
+
+pub fn start(assets: AssetResolver<Wry>, config: &Path) -> io::Result<Url> {
     let paths = assets.iter().map(|(path, _)| path.into_owned()).collect();
-    let listener = TcpListener::bind(ADDRESS).map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!("Could not open EmergeNS2 on {ADDRESS}: {error}"),
-        )
-    })?;
+    let listener = bind(config)?;
+    let authority = listener.local_addr()?.to_string();
     listener.set_nonblocking(true)?;
-    let state = Site {
+    let url = format!("http://{authority}/workbench/")
+        .parse()
+        .expect("workbench URL");
+    let state = Arc::new(Site {
         assets,
-        paths: std::sync::Arc::new(paths),
-    };
+        paths,
+        authority,
+    });
     let router = Router::new().fallback(serve).with_state(state);
     tauri::async_runtime::spawn(async move {
         let listener = tokio::net::TcpListener::from_std(listener).expect("loopback listener");
@@ -38,17 +62,15 @@ pub fn start(assets: AssetResolver<Wry>) -> io::Result<Url> {
             .await
             .expect("loopback server");
     });
-    Ok(format!("http://{ADDRESS}/workbench/")
-        .parse()
-        .expect("workbench URL"))
+    Ok(url)
 }
 
-async fn serve(State(site): State<Site>, request: Request) -> Response {
+async fn serve(State(site): State<Arc<Site>>, request: Request) -> Response {
     if request
         .headers()
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
-        != Some(ADDRESS)
+        != Some(site.authority.as_str())
     {
         return StatusCode::MISDIRECTED_REQUEST.into_response();
     }

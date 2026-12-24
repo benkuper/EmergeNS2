@@ -7,7 +7,7 @@ pnpm build
 docker compose up --build -d
 ```
 
-Open http://127.0.0.1:8080/workbench/ on the lab host. Terminate HTTPS at the lab boundary before granting remote access. Use Lab server, inspect the payload, enter a token and submit. Closing a tab preserves the job ID and event cursor in IndexedDB. Reconnect with the same identity. Delete lab copy removes retained outputs, while Detach forgets the local link. The last received local result remains in browser storage.
+Open http://127.0.0.1:8080/workbench/ on the lab host. Terminate HTTPS at the lab boundary before granting remote access. For a server simulation, choose **Lab server** in Run settings, enter your token and click **Run**. Closing a tab preserves the job ID and event cursor in IndexedDB. Reconnect with the same identity. Delete lab copy removes retained outputs, while Detach forgets the local link. The last received local result remains in browser storage.
 
 Without containers set DATABASE_URL to a dedicated PostgreSQL database and start `cargo run -p api` and `cargo run -p runner` separately. The API binds to 127.0.0.1:7300. Proxy /api/ on the same origin and serve deployment.json with apiBase set to /api/v1. The default static build never probes the API.
 
@@ -15,9 +15,11 @@ Without containers set DATABASE_URL to a dedicated PostgreSQL database and start
 
 Run `pnpm dev --server` from the repository root. The first launch downloads PostgreSQL for your platform and initializes a database in `.tools/dev-lab/`. It starts the database on `127.0.0.1:55432`, the Rust API on `127.0.0.1:7300`, the job runner, and Vite. Press Ctrl+C to stop the services. The database is reused on the next launch.
 
-Open the Vite URL and go to the workbench. Select **Lab server** under **Run location** and enter the local Lab token printed in the terminal. Each launch generates a fresh token for the same local identity, so you can reconnect to retained jobs after a restart. **This device** runs a simulation in the browser.
+Open the loopback Vite URL and go to the workbench. Click **Run** to simulate or **Analyze** in Studies. The development proxy authenticates local Lab requests with a fresh token for the same local identity at each launch. Retained jobs remain accessible after a restart. Automatic runs keep routine simulations on the device and use the Lab for supported simulations above one million steps when the output fits local limits. **This device** runs simulations in the browser.
 
-For a custom development setup, you can supply `DATABASE_URL` to use an existing database or `LAB_USERS` to provide your own token map. The Lab API uses that map to authenticate requests and identify the owner of each job.
+For a custom development setup, supply `DATABASE_URL` to use an existing database or `LAB_USERS` to provide your own token map. When you set `LAB_USERS`, use the private Lab controls to enter a token from that map.
+
+The dev launcher enables queued solver jobs when Z3 and msolve are ready. On Windows x64, the first launch downloads checksum-verified native executables and an embedded Python runtime into `.tools/dev-lab/`. It reuses that cache on later launches. On Linux and macOS, it uses Python 3 and solvers on `PATH`. APT-based Linux systems can also download missing solver packages into `.tools/dev-lab/solvers/` without administrator access. If setup fails, the terminal shows the reason and the regular Lab runs and studies still start. The [Compose solver profile](#queued-native-solver-jobs) is available for private Lab deployments.
 
 ## Job protocol
 
@@ -38,7 +40,7 @@ curl --fail-with-body http://127.0.0.1:8080/api/v1/jobs \
 
 The escape worker runs up to 2,048 trials in bounded groups. It uses global trial indices for seeds and saves cumulative histograms and censor counts. GET the job after a disconnect for its latest `partial` counts. Resume SSE with the last acknowledged event ID to replay intermediate counts. The `attempt` increments when a lease is reclaimed, and the histogram restarts from that attempt's first trial. Use counts from the active attempt.
 
-The same job protocol accepts `path`, `steady` and `cores` with the parameters and model limits in [Analysis](analysis.md). A path job accepts a scalar endpoint for one species or a vector for a coupled path. Escape jobs disallow equilibrium stopping and enforce server work limits. Native Z3 and msolve remain separate operator commands. Results include the recipe, numerical evidence, engine, provider and digest. Download the exact result bytes at `/chunks/evidence` and verify their SHA-256 using the job status. Study submissions use the same ownership, retries, cancellation and retention as runs. The Studies panel can run an analysis locally or review the same recipe for a durable lab job. When returning to a saved research job, enter the token and reconnect. The browser checks the evidence checksum before showing results or offering the original file.
+The same job protocol accepts `path`, `steady` and `cores` with the parameters and model limits in [Analysis](analysis.md). A path job accepts a scalar endpoint for one species or a vector for a coupled path. Escape jobs disallow equilibrium stopping and enforce server work limits. Results include the recipe, numerical evidence, engine, provider and digest. Download the exact result bytes at `/chunks/evidence` and verify their SHA-256 using the job status. Study submissions use the same ownership, retries, cancellation and retention as runs. **Analyze** uses the connected local Lab where applicable, with a browser fallback. On private deployments, **Private lab tools** lets you review and submit a durable study with your token. The browser checks the evidence checksum before showing results or offering the original file.
 
 ## Queued native solver jobs
 
@@ -59,7 +61,7 @@ curl --fail-with-body http://127.0.0.1:8080/api/v1/jobs \
 
 The runner sends the recipe through a Unix socket to a separate container with no network. The solver container receives no lab token or database connection string. It has a read-only root filesystem, a temporary working directory, process and memory limits, and a per-request deadline. Each result includes the solver's bounded answer, package versions and the submitted recipe. Download the original bytes at `/chunks/evidence` to verify the job checksum. A job may complete with an `unknown` or `unsupported` answer. A transport failure leaves the job failed with an actionable reason. Cancellation immediately prevents publication. A solver already working can run to its bounded deadline.
 
-The base Compose deployment and legacy installations can continue without the solver profile. In a connected workbench, use the Studies panel to review an msolve root search, Z3 discovery or a PAC or CAC request for an identified core. The preview shows the exact payload and retention before transfer. Use the API or offline command when you need to supply decimal strings with more precision than the editor.
+**Analyze** uses msolve for supported steady-state searches and Z3 for supported core discovery when the local Lab advertises them. The workbench also computes numerical details for a successful native search. Private Lab tools offer the same searches as reviewed jobs. Use the API or offline command when you need to supply decimal strings with more precision than the editor.
 
 ## Provider comparison
 

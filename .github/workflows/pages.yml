@@ -13,6 +13,92 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  desktop:
+    if: github.ref == 'refs/heads/main'
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-2022
+            rust-targets: wasm32-unknown-unknown,x86_64-pc-windows-msvc
+          - platform: macos-universal
+            runner: macos-15
+            rust-targets: wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin
+          - platform: linux-x64
+            runner: ubuntu-22.04
+            rust-targets: wasm32-unknown-unknown,x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils xvfb
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          targets: ${{ matrix.rust-targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> ../../../target/desktop/rust
+      - run: cargo install wasm-bindgen-cli --version 0.2.114 --locked
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os != 'macOS'
+        run: pnpm package:desktop
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+      - if: runner.os == 'macOS'
+        run: pnpm package:desktop
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - if: runner.os != 'Linux'
+        run: pnpm exec playwright install chromium
+      - if: runner.os == 'Windows'
+        name: Install and verify the Windows bundle
+        run: |
+          node scripts/check-desktop.mjs target/desktop/downloads/EmergeNS2-Windows-x64.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Portable Windows executable failed verification' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'EmergeNS2'
+          $installer = Start-Process -FilePath 'target/desktop/downloads/EmergeNS2-Windows-x64-Setup.exe' -ArgumentList "/S /D=$installDir" -Wait -PassThru -WindowStyle Hidden
+          if ($installer.ExitCode -ne 0) { throw "Installer exit code $($installer.ExitCode)" }
+          node scripts/check-desktop.mjs (Join-Path $installDir 'emergens2.exe')
+      - if: runner.os == 'macOS'
+        name: Verify the universal macOS bundle
+        run: |
+          mount="$RUNNER_TEMP/emergens-volume"
+          mkdir -p "$mount"
+          hdiutil attach target/desktop/downloads/EmergeNS2-macOS-Universal.dmg -mountpoint "$mount" -nobrowse
+          trap 'hdiutil detach "$mount"' EXIT
+          executable="$mount/EmergeNS2.app/Contents/MacOS/emergens2"
+          lipo -verify_arch x86_64 arm64 "$executable"
+          node scripts/check-desktop.mjs "$executable"
+      - if: runner.os == 'Linux'
+        name: Verify the AppImage and extracted Linux bundle
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          dbus-run-session -- xvfb-run -a node scripts/check-desktop.mjs target/desktop/downloads/EmergeNS2-Linux-x64.AppImage
+          tar -xzf target/desktop/downloads/EmergeNS2-Linux-x64.tar.gz -C "$RUNNER_TEMP"
+          dbus-run-session -- xvfb-run -a node scripts/check-desktop.mjs "$RUNNER_TEMP/EmergeNS2-Linux-x64/AppRun"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: target/desktop/downloads/
+          if-no-files-found: error
+          compression-level: 0
+
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -34,19 +120,57 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo install wasm-bindgen-cli --version 0.2.114 --locked
       - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        id: z3-wasm
+        with:
+          path: target/z3-wasm
+          key: pages-z3-${{ runner.os }}-emscripten-3.1.73-${{ hashFiles('scripts/z3-wasm.sh') }}
+      - if: steps.z3-wasm.outputs.cache-hit != 'true'
+        name: Build single-threaded Z3
+        run: |
+          git clone --depth 1 --branch 3.1.73 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = 6abe5123c34a7751a2d5b679e856b2591ba04145
+          "$RUNNER_TEMP/emsdk/emsdk" install 3.1.73
+          "$RUNNER_TEMP/emsdk/emsdk" activate 3.1.73
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash scripts/z3-wasm.sh
       - name: Build and verify the site
         run: |
-          pnpm package:preview --site
+          pnpm package:preview --site --z3
           pnpm exec playwright install --with-deps chromium
-          pnpm e2e e2e/demo.spec.ts e2e/offline.spec.ts
+          pnpm e2e e2e/demo.spec.ts e2e/offline.spec.ts e2e/pages-z3.spec.ts
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_DESKTOP_DOWNLOADS: '1'
+          E2E_PAGES_Z3: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages-site
+          path: apps/web/build
+          if-no-files-found: error
+
+  assemble:
+    needs: [build, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages-site
+          path: site
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: site/downloads
+      - name: Verify desktop download checksums
+        working-directory: site/downloads
+        run: sha256sum --check -- *.sha256
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: apps/web/build
+          path: site
 
   deploy:
-    needs: build
+    needs: assemble
     runs-on: ubuntu-latest
     permissions:
       pages: write

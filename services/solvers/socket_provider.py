@@ -2,7 +2,6 @@
 import json
 from pathlib import Path
 import os
-import resource
 import signal
 import socketserver
 import subprocess
@@ -16,22 +15,27 @@ RESPONSE_LIMIT = 4 * 1024 * 1024
 
 
 def limits():
+    import resource
     # Inherited by the provider and its solver processes.
     resource.setrlimit(resource.RLIMIT_CPU, (10, 10))
     resource.setrlimit(resource.RLIMIT_FSIZE, (8 * 1024 * 1024, 8 * 1024 * 1024))
 
 
-def process(data):
+def process(data, env=None, versions=None):
+    options = {"start_new_session": True, "preexec_fn": limits} if os.name == "posix" else {}
     with tempfile.TemporaryFile() as output, subprocess.Popen(
         [sys.executable, "-I", "-B", str(Path(__file__).with_name("provider.py"))],
         stdin=subprocess.PIPE, stdout=output, stderr=subprocess.DEVNULL,
-        start_new_session=True, preexec_fn=limits,
+        env=env, **options,
     ) as child:
         try:
             child.communicate(data, timeout=13)
         except subprocess.TimeoutExpired:
             try:
-                os.killpg(child.pid, signal.SIGKILL)
+                if os.name == "posix":
+                    os.killpg(child.pid, signal.SIGKILL)
+                else:
+                    child.kill()
             except ProcessLookupError:
                 pass
             child.communicate()
@@ -40,12 +44,13 @@ def process(data):
         stdout = output.read(RESPONSE_LIMIT + 1)
         if child.returncode != 0 or len(stdout) > RESPONSE_LIMIT:
             return b'{"status":"unknown","reason":"Solver process failed or exceeded its output limit"}'
-        if not VERSIONS.is_file():
-            return stdout
         try:
+            if versions is None:
+                if not VERSIONS.is_file():
+                    return stdout
+                versions = dict(line.split(maxsplit=1) for line in VERSIONS.read_text().splitlines())
             result = json.loads(stdout)
-            result["solverVersions"] = dict(line.split(maxsplit=1)
-                                            for line in VERSIONS.read_text().splitlines())
+            result["solverVersions"] = versions
             return json.dumps(result, allow_nan=False).encode()
         except (ValueError,TypeError):
             return b'{"status":"unknown","reason":"Invalid solver output"}'

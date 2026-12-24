@@ -47,8 +47,8 @@
   import { guest } from '@core/extension-host'
   import template from '../../../../../design-kit/examples/double-selection.mjs?raw'
   import { builtin, invoke, download, type Pack } from '$lib/tools'
-  import { submit, poll, request, type Ticket } from '$lib/remote'
-  import { discover, start, type ConcentrationSample } from '$lib/provider'
+  import { submit, poll, request, RemoteJobCancelled, type Ticket } from '$lib/remote'
+  import { discover, exceedsLocalRunLimit, start, type ConcentrationSample } from '$lib/provider'
   import Plot from '$lib/Plot.svelte'
   import LiveField from '$lib/LiveField.svelte'
   import EditableName from '$lib/EditableName.svelte'
@@ -186,7 +186,7 @@
   async function manage(action: string) {
     if (!ticket || !lab) return
     try {
-      await request(lab.apiBase, token, '/' + ticket.id + action, action ? 'POST' : 'DELETE')
+      await request(lab.apiBase, labToken(lab), '/' + ticket.id + action, action ? 'POST' : 'DELETE')
       if (!action) {
         ticket = undefined
         await set('ticket', null)
@@ -197,8 +197,15 @@
   }
   let discoveredLab = $state.raw<Awaited<ReturnType<typeof discover>>>(),
     lab = $derived(discoveredLab ?? null),
-    remote = $state(false),
+    runLocation = $state<'auto' | 'device' | 'lab'>('auto'),
     token = $state('')
+  let labDiscovery: Promise<Awaited<ReturnType<typeof discover>>> | undefined
+  const findLab = () => labDiscovery ?? Promise.resolve(null)
+  function labToken(connection: NonNullable<typeof lab>) {
+    if (connection.automatic) return ''
+    if (!token.trim()) throw Error('Enter your lab token in Run settings.')
+    return token.trim()
+  }
   let batch = $state(false)
   let secondInitial = $state(5)
   let submission = $derived.by(() => {
@@ -489,12 +496,9 @@
         fail(e)
       })
       .finally(() => (ready = true))
-    discover(base)
+    labDiscovery = discover(base)
+      .catch(() => null)
       .then((value) => (discoveredLab = value))
-      .catch(() => {
-        discoveredLab = null
-        message = 'Lab unavailable. Local execution is ready.'
-      })
     return () => {
       job?.cancel()
       workspace?.dispose()
@@ -937,37 +941,54 @@
     }
   }
   async function run(resume?: string, reconnect = false) {
+    if (busy) return
     message = ''
     progress = 0
     paused = false
     busy = true
     metric = ''
     try {
-      let out: ResultManifest
-      if (remote && lab) {
-        if (!reconnect) {
-          if (ticket) throw Error('Delete or detach the previous job before submitting')
-          if (!lab.methods.includes(spec.method)) throw Error('Method unavailable on this lab')
-          ticket = await submit(lab.apiBase, token, submission)
+      const frozen: RunSpec = resume ? JSON.parse(resume).out.spec : spec
+      const size = estimate(frozen)
+      const preferLab =
+        !resume && runLocation === 'auto' && size.steps > 1_000_000 && !exceedsLocalRunLimit(size)
+      const requiredLab = !resume && (reconnect || runLocation === 'lab')
+      const input = requiredLab && !reconnect ? submission : frozen
+      const connection = requiredLab || preferLab ? (lab ?? (await findLab())) : null
+      let out: ResultManifest | undefined
+      let usedFallback = false
+      if (requiredLab || (connection?.automatic && connection.methods.includes(frozen.method))) {
+        try {
+          if (!connection) throw Error('Lab unavailable')
+          const credential = labToken(connection)
+          if (!reconnect) {
+            if (!connection.methods.includes(frozen.method)) throw Error('Method unavailable on this lab')
+            ticket = await submit(connection.apiBase, credential, input)
+          }
+          if (!ticket) throw Error('No saved lab job')
+          const outputs = await poll(connection.apiBase, credential, ticket, (p) => (progress = p))
+          out = outputs[0]
+          replaceRuns([
+            ...outputs.slice(1),
+            ...runs.filter(
+              (r) =>
+                !outputs.some(
+                  (o) =>
+                    o.digest &&
+                    r.digest === o.digest &&
+                    r.provider === o.provider &&
+                    r.engine === o.engine,
+                ),
+            ),
+          ])
+        } catch (reason) {
+          if (requiredLab || reason instanceof RemoteJobCancelled) throw reason
+          usedFallback = true
+          progress = 0
         }
-        const outputs = await poll(lab.apiBase, token, ticket!, (p) => (progress = p))
-        out = outputs[0]
-        replaceRuns([
-          ...outputs.slice(1),
-          ...runs.filter(
-            (r) =>
-              !outputs.some(
-                (o) =>
-                  o.digest &&
-                  r.digest === o.digest &&
-                  r.provider === o.provider &&
-                  r.engine === o.engine,
-              ),
-          ),
-        ])
-      } else {
-        const frozen: RunSpec = resume ? JSON.parse(resume).out.spec : spec
-        await checkSpace(estimate(frozen).bytes)
+      }
+      if (!out) {
+        await checkSpace(size.bytes)
         job = start(
           frozen,
           trackRun(frozen),
@@ -985,6 +1006,7 @@
       resultView = 'graph'
       workspace?.show('results')
       progress = 1
+      if (usedFallback) message = 'Completed on this device after the lab could not complete the run.'
     } catch (e) {
       fail(e)
     } finally {
@@ -1112,11 +1134,9 @@
       {:else}
         <button
           class="icon-button run-button"
-          title={remote ? 'Submit approved inputs' : 'Run'}
-          aria-label={remote ? 'Submit approved inputs' : 'Run'}
-          data-help={remote
-            ? 'Submit the reviewed simulation inputs to the lab.'
-            : 'Run the current model on this device.'}
+          title="Run"
+          aria-label="Run"
+          data-help="Run the current model using the selected run location."
           disabled={!ready || busy}
           onclick={() => run()}><Play /></button
         >
@@ -1166,22 +1186,26 @@
       >
     </div>
   </header>
-  {#if remote && lab}
+  {#if lab && (runLocation === 'lab' || ticket)}
     <section class="lab-review" transition:slide={{ duration: reduced ? 0 : 160 }}>
-      <strong>Review before submission · retention {lab.retention} hours</strong>
-      {#if lab.batch >= 2}
-        <label><input type="checkbox" bind:checked={batch} />Include a second initial condition</label>
-        {#if batch}<label
-            >Second {spec.model.species[0].name} level · µM<input
-              type="number"
-              step="any"
-              min="0"
-              bind:value={secondInitial}
-            /></label
-          >{/if}
+      {#if runLocation === 'lab'}
+        {#if lab.batch >= 2}
+          <label><input type="checkbox" bind:checked={batch} disabled={busy} />Include a second initial condition</label>
+          {#if batch}<label
+              >Second {spec.model.species[0].name} level · µM<input
+                type="number"
+                step="any"
+                min="0"
+                bind:value={secondInitial}
+                disabled={busy}
+              /></label
+            >{/if}
+        {/if}
+        <details>
+          <summary>Lab run inputs · retained for {lab.retention} hours</summary>
+          <pre>{JSON.stringify(submission, null, 2)}</pre>
+        </details>
       {/if}
-      <pre>{JSON.stringify(submission, null, 2)}</pre>
-      <label>Lab token <input type="password" bind:value={token} /></label>
       {#if ticket}
         <p>Job {ticket.id}</p>
         <div class="actions">
@@ -1501,6 +1525,7 @@
   <Studies
     {spec}
     {lab}
+    {findLab}
     restart={(values) => edit((d) => d.model.species.forEach((s, i) => (s.initial = values[i])))}
     submit={localBatch}
     {fail}
@@ -1969,11 +1994,15 @@
     {#if lab}
       <label class="field"
         >Run location
-        <select disabled={busy} bind:value={remote}>
-          <option value={false}>This device</option>
-          <option value={true}>Lab server</option>
+        <select disabled={busy} bind:value={runLocation}>
+          <option value="auto">Automatic</option>
+          <option value="device">This device</option>
+          <option value="lab">Lab server</option>
         </select>
       </label>
+      {#if runLocation === 'lab' && !lab.automatic}
+        <label class="field">Lab token <input type="password" bind:value={token} autocomplete="off" disabled={busy} /></label>
+      {/if}
     {/if}
     <label
       class="field"
@@ -2063,7 +2092,7 @@
     {#if spec.method === 'ssa'}
       <p>Counts are rounded at initialization. Step controls observations. Maximum 100,000 jumps.</p>
     {/if}
-    {#if checkpoint && !remote}<button disabled={busy} onclick={() => run(checkpoint)}
+    {#if checkpoint}<button disabled={busy} onclick={() => run(checkpoint)}
         >Restore last pause</button
       >{/if}
     <Disclosure label="Output estimate">
@@ -2072,13 +2101,6 @@
         />
         {(estimate(spec).bytes / 1024).toFixed(1)} KiB of values
       </p>
-      {#if lab}
-        <p>
-          {estimate(spec).steps > 1000000
-            ? 'Consider the lab for unattended computation.'
-            : 'Local execution recommended.'}
-        </p>
-      {/if}
     </Disclosure>
   </div>
 {/snippet}

@@ -38,14 +38,35 @@ export function start(
 }
 export type LabCapabilities = {
   apiBase: string
+  automatic: boolean
   retention: number
   batch: number
   methods: string[]
   studies: string[]
   nativeSolvers: string[]
 }
+export function supportsNativeAnalysis(
+  spec: RunSpec,
+  lab: LabCapabilities,
+  solver: 'polynomial' | 'discover',
+) {
+  const { species, reactions, pulses, exchanges } = spec.model
+  const dynamic = species.filter((item) => !item.fixed).length
+  return (
+    lab.nativeSolvers.includes(solver) &&
+    pulses.length === 0 &&
+    !exchanges?.length &&
+    species.length <= 64 &&
+    reactions.length <= 128 &&
+    reactions.every((reaction) => reaction.left.length <= 16 && reaction.right.length <= 16) &&
+    dynamic >= 1 &&
+    (solver !== 'polynomial' || dynamic <= 8)
+  )
+}
 export async function discover(base: string): Promise<LabCapabilities | null> {
-  const { apiBase } = await (await fetch(base + '/deployment.json')).json()
+  const { apiBase, automatic } = await (
+    await fetch(base + '/deployment.json', { signal: AbortSignal.timeout(3000) })
+  ).json()
   if (apiBase === null) return null
   if (
     typeof apiBase !== 'string' ||
@@ -65,6 +86,7 @@ export async function discover(base: string): Promise<LabCapabilities | null> {
     Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []
   return {
     apiBase,
+    automatic: automatic === true,
     retention: c.retentionHours,
     batch: c.maxBatch ?? 1,
     methods: list(c.methods),

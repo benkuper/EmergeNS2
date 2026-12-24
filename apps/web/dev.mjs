@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { startDevPostgres } from './dev-postgres.mjs'
+import { prepareSolvers } from './dev-solvers.mjs'
 
 const args = process.argv.slice(2)
 const web = new URL('.', import.meta.url)
@@ -63,8 +64,19 @@ async function startLab() {
   if (!api || !runner) throw new Error('Cargo did not report the Lab API and runner executables')
 
   const { DATABASE_URL, LAB_USERS } = process.env
+  const configuredSocket =
+    process.platform !== 'win32' &&
+    process.env.LAB_NATIVE_SOLVERS === '1' &&
+    process.env.LAB_SOLVER_SOCKET
+  const devSolvers = !configuredSocket && (await prepareSolvers(repo, shutdown.signal))
   if (!DATABASE_URL) localPostgres = await startDevPostgres(repo, shutdown.signal)
-  const env = { ...process.env, DATABASE_URL: DATABASE_URL || localPostgres.url }
+  const env = {
+    ...process.env,
+    ...devSolvers,
+    DATABASE_URL: DATABASE_URL || localPostgres.url,
+    LAB_NATIVE_SOLVERS: configuredSocket || devSolvers ? '1' : '0',
+    LAB_DEV_SOLVERS: devSolvers ? '1' : '0',
+  }
   const token = LAB_USERS ? undefined : randomBytes(32).toString('base64url')
   launch('Lab API', api, [], {
     cwd: repo,
@@ -76,8 +88,7 @@ async function startLab() {
     const response = await fetch(`${labOrigin}/api/v1/capabilities`, { signal }).catch(() => null)
     if (response?.ok && !shutdown.signal.aborted) {
       launch('Lab runner', runner, [], { cwd: repo, env })
-      if (token) console.log(`[dev] Local Lab token: ${token}`)
-      return
+      return token
     }
     await setTimeout(200, undefined, { signal: shutdown.signal })
   }
@@ -86,7 +97,7 @@ async function startLab() {
 
 try {
   const serverMode = args.includes('--server')
-  if (serverMode) await startLab()
+  const labToken = serverMode ? await startLab() : undefined
   const vite = createRequire(import.meta.url).resolve('vite/package.json')
   const viteArgs = args.filter((arg) => arg !== '--watch' && arg !== '--server')
   launch('Vite', process.execPath, [join(dirname(vite), 'bin/vite.js'), 'dev', ...viteArgs], {
@@ -95,6 +106,7 @@ try {
       ...process.env,
       EMERGENS_WATCH_WASM: args.includes('--watch') ? '1' : '0',
       EMERGENS_DEV_LAB_ORIGIN: serverMode ? labOrigin : '',
+      EMERGENS_DEV_LAB_TOKEN: labToken ?? '',
     },
   })
 } catch (error) {

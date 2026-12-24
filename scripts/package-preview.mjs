@@ -113,11 +113,27 @@ function contents(dir, base = dir) {
   }
   return files
 }
+const z3 = process.argv.includes('--z3') ? contents('target/z3-wasm') : undefined
+let z3Path = ''
+if (z3) {
+  for (const name of ['z3.mjs', 'z3.wasm', 'Z3-LICENSE.txt', 'Emscripten-LICENSE.txt', 'version.txt'])
+    assert(z3[name]?.length, `Missing Z3 asset ${name}. Run bash scripts/z3-wasm.sh first.`)
+  const digest = hash(Buffer.concat([z3['z3.mjs'], z3['z3.wasm']])).slice(0, 16)
+  z3Path = `solvers/z3-${z3['version.txt'].toString().trim()}-${digest}`
+}
 function buildSite(base) {
   execFileSync(node, [pnpm, '--dir', 'apps/web', 'build'], {
     stdio: 'inherit',
-    env: { ...process.env, BASE_PATH: base },
+    env: { ...process.env, BASE_PATH: base, VITE_LOCAL_Z3_MODULE: z3Path && `${z3Path}/z3.mjs` },
   })
+  // Add Z3 after the site build so the service worker does not download it during installation.
+  if (z3) {
+    for (const directory of [site, 'apps/web/.svelte-kit/output/client']) {
+      const destination = join(directory, z3Path)
+      mkdirSync(destination, { recursive: true })
+      for (const [name, bytes] of Object.entries(z3)) writeFileSync(join(destination, name), bytes)
+    }
+  }
   const files = contents(site)
   for (const name of ['index.html', 'workbench/index.html', 'service-worker.js', 'deployment.json'])
     assert(files[name], name)

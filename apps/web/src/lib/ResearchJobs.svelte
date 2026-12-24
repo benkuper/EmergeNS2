@@ -17,13 +17,23 @@
     partial?: { completed: number; total: number; censored: number; histogram: number[] }
   }
   let { lab, stage }: { lab: LabCapabilities; stage: Review | undefined } = $props()
+  type Evidence = {
+    solverRequest?: { kind: string }
+    evidence: {
+      status?: string
+      variables?: string[]
+      roots?: { point: number | number[]; residual: number }[]
+      cores?: { species: string[]; reactions: string[]; minimumProduction: number }[]
+    }
+  }
   let ticket = $state<Ticket>(),
     pending = $state<Pending>(),
     status = $state<Status>(),
     token = $state(''),
     message = $state(''),
     busy = $state(false),
-    evidence = $state<{ evidence?: { status?: string } }>(),
+    watchingAutomatically = $state(false),
+    evidence = $state<Evidence>(),
     savedBytes: Uint8Array<ArrayBuffer> | undefined
   let controller: AbortController | undefined
   const jobKey = 'research-ticket'
@@ -32,8 +42,8 @@
   onMount(() => {
     Promise.all([get<Ticket>(jobKey), get<Pending>(submitKey)])
       .then(([value, submission]) => {
-        if (value?.apiBase === lab.apiBase && /^[a-zA-Z0-9-]+$/.test(value.id)) ticket = value
-        if (submission?.apiBase === lab.apiBase) pending = submission
+        if (!ticket && value?.apiBase === lab.apiBase && /^[a-zA-Z0-9-]+$/.test(value.id)) ticket = value
+        if (!pending && submission?.apiBase === lab.apiBase) pending = submission
       })
       .catch((error) => {
         message = String(error)
@@ -41,23 +51,23 @@
   })
   onDestroy(() => controller?.abort())
 
-  let review = $derived(stage ?? pending)
+  let review = $derived(stage ?? (lab.automatic ? undefined : pending))
 
   async function send(path: string, method: string, signal: AbortSignal, body?: string, key?: string) {
-    if (!token.trim()) throw Error('Enter your research access token')
+    if (!lab.automatic && !token.trim()) throw Error('Enter your research access token')
     const response = await fetch(lab.apiBase + '/jobs' + path, {
       method,
       signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       redirect: 'error',
       cache: 'no-store',
       headers: {
-        Authorization: 'Bearer ' + token.trim(),
+        ...(token.trim() ? { Authorization: 'Bearer ' + token.trim() } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(key ? { 'Idempotency-Key': key } : {}),
       },
       body,
     })
-    if (!response.ok) throw Error('Lab response ' + response.status + '. Check the token or job status.')
+    if (!response.ok) throw Error('Lab research request failed (' + response.status + ').')
     return response
   }
 
@@ -77,30 +87,41 @@
         )
           throw Error('Research evidence checksum mismatch')
         signal.throwIfAborted()
-        evidence = JSON.parse(new TextDecoder().decode(bytes))
+        const document = JSON.parse(new TextDecoder().decode(bytes))
+        if (!document?.evidence || typeof document.evidence !== 'object')
+          throw Error('Invalid research evidence')
+        evidence = document
         savedBytes = bytes
-        return
+        return evidence
       }
-      if (current.state === 'failed' || current.state === 'cancelled') return
+      if (current.state === 'failed' || current.state === 'cancelled')
+        throw Error(current.reason ?? 'Lab research ' + current.state)
       await new Promise((resolve) => setTimeout(resolve, 750))
     }
   }
 
-  async function execute(task: (signal: AbortSignal) => Promise<void>) {
+  async function execute<T>(task: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal) {
     if (busy) return
     busy = true
+    watchingAutomatically = !!parent
     message = ''
-    controller = new AbortController()
+    const active = new AbortController()
+    controller = active
+    const signal = parent ? AbortSignal.any([active.signal, parent]) : active.signal
     try {
-      await task(controller.signal)
+      return await task(signal)
     } catch (error) {
-      if (!controller.signal.aborted) message = error instanceof Error ? error.message : String(error)
+      if (!signal.aborted) {
+        if (parent) throw error
+        message = error instanceof Error ? error.message : String(error)
+      }
     } finally {
       busy = false
+      watchingAutomatically = false
     }
   }
 
-  function submit(review: Review) {
+  function submit(review: Review, parent?: AbortSignal) {
     // Capture the exact reviewed request before awaiting any storage or network operation.
     const snapshot = review.text
     return execute(async (signal) => {
@@ -122,8 +143,13 @@
       status = undefined
       evidence = undefined
       savedBytes = undefined
-      await follow(signal, next)
-    })
+      return follow(signal, next)
+    }, parent)
+  }
+
+  export function submitAutomatically(review: Review, signal: AbortSignal) {
+    if (busy) throw Error('A lab research job is already being watched')
+    return submit(review, signal)
   }
 
   function manage(action: 'cancel' | 'delete') {
@@ -137,8 +163,7 @@
       } else {
         await send(path, 'DELETE', signal)
         await del(jobKey)
-        ticket = undefined
-        status = undefined
+        clearTicket()
       }
     })
   }
@@ -148,20 +173,29 @@
     if (active) return execute((signal) => follow(signal, active))
   }
 
+  function clearTicket() {
+    ticket = undefined
+    status = undefined
+    evidence = undefined
+    savedBytes = undefined
+  }
+
   const terminal = $derived(status && ['failed', 'completed', 'cancelled'].includes(status.state))
 </script>
 
 <section aria-label="Lab research">
   {#if review || ticket}
     <h3>Lab research</h3>
-    <label
-      >Research access token <input
-        type="password"
-        bind:value={token}
-        autocomplete="off"
-        disabled={busy}
-      /></label
-    >
+    {#if !lab.automatic}
+      <label
+        >Research access token <input
+          type="password"
+          bind:value={token}
+          autocomplete="off"
+          disabled={busy}
+        /></label
+      >
+    {/if}
   {/if}
   {#if review && !ticket}
     <details open>
@@ -185,9 +219,9 @@
       </p>
       <p>Histogram counts {status.partial.histogram.join(', ')}</p>
     {/if}
-    {#if busy}
+    {#if busy && !watchingAutomatically}
       <button onclick={() => controller?.abort()}>Stop watching research</button>
-    {:else}
+    {:else if !busy}
       <button onclick={reconnect}>Reconnect research job</button>
       {#if !terminal}<button onclick={() => manage('cancel')}>Cancel research job</button>{/if}
       <button onclick={() => manage('delete')} disabled={!!status && !terminal}
@@ -197,8 +231,7 @@
         onclick={() =>
           execute(async () => {
             await del(jobKey)
-            ticket = undefined
-            status = undefined
+            clearTicket()
           })}>Forget research ticket</button
       >
     {/if}
@@ -207,6 +240,23 @@
   {#if evidence}
     <details>
       <summary>Verified research evidence · {evidence.evidence?.status ?? 'Complete'}</summary>
+      {#if evidence.solverRequest?.kind === 'polynomial'}
+        {#each evidence.evidence.roots ?? [] as root}
+          <p>
+            {[root.point]
+              .flat()
+              .map((value, i) => (evidence?.evidence.variables?.[i] ?? '') + ' = ' + value)
+              .join(' · ')}
+            · residual {root.residual.toExponential(3)}
+          </p>
+        {/each}
+      {:else if evidence.solverRequest?.kind === 'discover'}
+        {#each evidence.evidence.cores ?? [] as core}
+          <p>
+            {core.species.join(' + ')} · {core.reactions.join(', ')} · minimum production {core.minimumProduction}
+          </p>
+        {/each}
+      {/if}
       <pre>{JSON.stringify(evidence, null, 2)}</pre>
     </details>
     <button

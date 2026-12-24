@@ -1,3 +1,4 @@
+pub mod http;
 pub mod native;
 pub mod study;
 use serde_json::{Value, json};
@@ -40,8 +41,18 @@ pub async fn perform(
     attempt: i32,
     value: Value,
 ) -> Result<bool, sqlx::Error> {
+    perform_with_solver(pool, id, attempt, value, None).await
+}
+
+pub async fn perform_with_solver(
+    pool: &PgPool,
+    id: &str,
+    attempt: i32,
+    value: Value,
+    solver: Option<&native::SolverProcess>,
+) -> Result<bool, sqlx::Error> {
     if value.get("solver").is_some() {
-        return native::perform(pool, id, attempt, value).await;
+        return native::perform(pool, id, attempt, value, solver).await;
     }
     if value.get("request").is_some() {
         return study::perform(pool, id, attempt, value).await;

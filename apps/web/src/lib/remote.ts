@@ -2,6 +2,11 @@ import type { RunSpec, ResultManifest } from '@core/contracts/types'
 import { validResult } from '@core/contracts/validate.js'
 import { get, set, del } from 'idb-keyval'
 export type Ticket = { id: string; cursor: number }
+export class RemoteJobCancelled extends Error {
+  constructor() {
+    super('Lab run cancelled')
+  }
+}
 export async function request(
   base: string,
   token: string,
@@ -10,11 +15,10 @@ export async function request(
   body?: RunSpec | RunSpec[],
   key?: string,
 ) {
-  if (!token) throw Error('Enter your lab token')
   const response = await fetch(base + '/jobs' + path, {
     method,
     headers: {
-      Authorization: 'Bearer ' + token,
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
       'Content-Type': 'application/json',
       ...(key ? { 'Idempotency-Key': key } : {}),
     },
@@ -29,10 +33,11 @@ export async function request(
 }
 export async function submit(base: string, token: string, spec: RunSpec | RunSpec[]) {
   const previous = await get('pending-submit')
-  const key = previous?.spec === JSON.stringify(spec) ? previous.key : crypto.randomUUID()
-  await set('pending-submit', { key, spec: JSON.stringify(spec) })
+  const snapshot = JSON.stringify(spec)
+  const key = previous?.spec === snapshot ? previous.key : crypto.randomUUID()
+  await set('pending-submit', { key, spec: snapshot })
   const { id } = await request(base, token, '', 'POST', spec, key)
-  if (!/^[a-zA-Z0-9-]+$/.test(id)) throw Error('Invalid ticket')
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9-]+$/.test(id)) throw Error('Invalid ticket')
   const ticket = { id, cursor: 0 }
   await set('ticket', ticket)
   await del('pending-submit')
@@ -65,6 +70,7 @@ export async function poll(
       }
       return outputs
     }
+    if (row.state === 'cancelled') throw new RemoteJobCancelled()
     if (!['queued', 'running'].includes(row.state)) throw Error(row.reason || row.state)
     await new Promise((resolve) => setTimeout(resolve, 750))
   }

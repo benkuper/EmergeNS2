@@ -15,6 +15,18 @@ open = "5"
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tokio = { version = "1", features = ["net"] }
+api = { path = "../../../services/api", optional = true }
+flate2 = { version = "1", optional = true }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio"], optional = true }
+tar = { version = "0.4", optional = true }
+tempfile = { version = "3", optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"], optional = true }
+
+[features]
+local-lab = ["dep:api", "dep:flate2", "dep:sqlx", "dep:tar", "dep:tempfile", "dep:uuid", "dep:windows-sys", "tokio/signal", "tokio/time"]
 
 [profile.release]
 lto = "thin"

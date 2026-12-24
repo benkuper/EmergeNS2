@@ -18,7 +18,7 @@ const host = '127.0.0.1'
 const port = 55432
 const user = 'emergens'
 
-async function loadBinaries(state) {
+export async function loadPostgresBinaries(state) {
   const platform = process.platform === 'win32' ? 'windows' : process.platform
   const packageName = `@embedded-postgres/${platform}-${process.arch}`
   const tools = join(state, `postgres-${version}`)
@@ -48,7 +48,7 @@ async function loadBinaries(state) {
 
 export async function startDevPostgres(repo, signal) {
   const state = fileURLToPath(new URL('.tools/dev-lab/', repo))
-  const { initdb, pg_ctl: pgCtl } = await loadBinaries(state)
+  const { initdb, pg_ctl: pgCtl } = await loadPostgresBinaries(state)
   signal.throwIfAborted()
   const cluster = join(state, 'cluster')
   const data = join(cluster, 'data')

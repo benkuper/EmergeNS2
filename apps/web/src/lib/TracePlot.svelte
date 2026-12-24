@@ -6,12 +6,14 @@
     data,
     series,
     label,
+    xLabel = 'Time (s)',
     height = 320,
     fill = false,
   }: {
     data: uPlot.AlignedData
     series: uPlot.Series[]
     label: string
+    xLabel?: string
     height?: number
     fill?: boolean
   } = $props()
@@ -35,7 +37,7 @@
         width: Math.max(1, el.clientWidth),
         height,
         series: [
-          { label: 'Time (s)', value: legendValue },
+          { label: xLabel, value: legendValue },
           ...series.map((item) => ({ value: legendValue, ...item })),
         ],
         legend: {
@@ -61,7 +63,7 @@
         },
         scales: { x: { time: false } },
         axes: [
-          { ...axis, label: 'Time (s)' },
+          { ...axis, label: xLabel },
           { ...axis, label },
         ],
       },
@@ -92,7 +94,8 @@
 <div
   class={['trace-plot', { fill }]}
   bind:this={el}
-  data-help={label + ' over time. Drag across the plot to zoom.'}
+  data-help={(xLabel === 'Time (s)' ? label + ' over time' : label + ' by ' + xLabel) +
+    '. Drag across the plot to zoom.'}
 ></div>
 
 <style>

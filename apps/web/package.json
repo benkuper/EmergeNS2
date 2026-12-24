@@ -11,6 +11,7 @@
     "@sveltejs/adapter-static": "^3",
     "@sveltejs/kit": "^2",
     "@sveltejs/vite-plugin-svelte": "^6",
+    "@webgpu/types": "^0.1.74",
     "svelte": "^5",
     "svelte-check": "^4",
     "vite": "^7"

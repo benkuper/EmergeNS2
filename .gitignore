@@ -8,6 +8,7 @@ build/
 test-results/
 playwright-report/
 apps/web/src/lib/wasm/
+apps/desktop/src-tauri/gen/
 *.log
 *.tmp
 .DS_Store

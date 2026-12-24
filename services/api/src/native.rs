@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use std::{path::PathBuf, process::Stdio, time::Duration};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::process::Command;
 
 const MAX_REQUEST: usize = 1024 * 1024;
-#[cfg(unix)]
 const MAX_RESPONSE: u64 = 4 * 1024 * 1024;
 
 #[derive(Deserialize, Serialize)]
@@ -146,33 +148,31 @@ impl Native {
     }
 }
 
-#[cfg(unix)]
-async fn send(data: &[u8]) -> Result<Value, &'static str> {
-    use std::time::Duration;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::UnixStream;
-    let path = std::env::var_os("LAB_SOLVER_SOCKET").ok_or("Native solver worker is disabled")?;
+pub struct SolverProcess {
+    pub python: PathBuf,
+    pub script: PathBuf,
+    pub bin: PathBuf,
+    pub libraries: Option<PathBuf>,
+}
+
+async fn send(data: &[u8], solver: Option<&SolverProcess>) -> Result<Value, &'static str> {
     tokio::time::timeout(Duration::from_secs(18), async {
-        let mut connection = UnixStream::connect(path)
-            .await
-            .map_err(|_| "Native solver socket is unavailable")?;
-        connection
-            .write_all(data)
-            .await
-            .map_err(|_| "Could not send solver recipe")?;
-        connection
-            .shutdown()
-            .await
-            .map_err(|_| "Could not finish solver recipe")?;
-        let mut output = Vec::new();
-        connection
-            .take(MAX_RESPONSE + 1)
-            .read_to_end(&mut output)
-            .await
-            .map_err(|_| "Could not read solver evidence")?;
-        if output.len() as u64 > MAX_RESPONSE {
-            return Err("Solver response exceeds limit");
-        }
+        let output = if let Some(solver) = solver {
+            let mut command = Command::new(&solver.python);
+            command.args(["-I", "-B"]).arg(&solver.script).env("LAB_SOLVER_BIN", &solver.bin);
+            if let Some(libraries) = &solver.libraries {
+                command.env("LAB_SOLVER_LIB", libraries);
+            }
+            send_to_process(command, data).await?
+        } else if std::env::var("LAB_DEV_SOLVERS").as_deref() == Ok("1") {
+            let python = std::env::var_os("LAB_DEV_PYTHON")
+                .ok_or("Development solver Python is unavailable")?;
+            let mut command = Command::new(python);
+            command.args(["-I", "-B", "services/solvers/dev_provider.py"]);
+            send_to_process(command, data).await?
+        } else {
+            send_to_solver_socket(data).await?
+        };
         let value: Value =
             serde_json::from_slice(&output).map_err(|_| "Invalid solver response")?;
         match value["status"].as_str() {
@@ -190,8 +190,65 @@ async fn send(data: &[u8]) -> Result<Value, &'static str> {
     .map_err(|_| "Native solver did not respond before the deadline")?
 }
 
+async fn exchange(
+    mut input: impl AsyncWrite + Unpin,
+    output: impl AsyncRead + Unpin,
+    data: &[u8],
+) -> Result<Vec<u8>, &'static str> {
+    input
+        .write_all(data)
+        .await
+        .map_err(|_| "Could not send solver recipe")?;
+    input
+        .shutdown()
+        .await
+        .map_err(|_| "Could not finish solver recipe")?;
+    drop(input);
+    let mut bytes = Vec::new();
+    output
+        .take(MAX_RESPONSE + 1)
+        .read_to_end(&mut bytes)
+        .await
+        .map_err(|_| "Could not read solver evidence")?;
+    if bytes.len() as u64 > MAX_RESPONSE {
+        return Err("Solver response exceeds limit");
+    }
+    Ok(bytes)
+}
+
+async fn send_to_process(mut command: Command, data: &[u8]) -> Result<Vec<u8>, &'static str> {
+    #[cfg(windows)]
+    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    let mut child = command
+        .env_remove("DATABASE_URL")
+        .env_remove("LAB_USERS")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|_| "Could not start the development solver")?;
+    let input = child.stdin.take().ok_or("Solver input is unavailable")?;
+    let output = child.stdout.take().ok_or("Solver output is unavailable")?;
+    let bytes = exchange(input, output, data).await?;
+    if !child.wait().await.is_ok_and(|status| status.success()) {
+        return Err("Development solver failed to complete the recipe");
+    }
+    Ok(bytes)
+}
+
+#[cfg(unix)]
+async fn send_to_solver_socket(data: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let path = std::env::var_os("LAB_SOLVER_SOCKET").ok_or("Native solver worker is disabled")?;
+    let connection = tokio::net::UnixStream::connect(path)
+        .await
+        .map_err(|_| "Native solver socket is unavailable")?;
+    let (output, input) = connection.into_split();
+    exchange(input, output, data).await
+}
+
 #[cfg(not(unix))]
-async fn send(_data: &[u8]) -> Result<Value, &'static str> {
+async fn send_to_solver_socket(_data: &[u8]) -> Result<Vec<u8>, &'static str> {
     Err("Native solver jobs require the Linux worker profile")
 }
 
@@ -200,6 +257,7 @@ pub(crate) async fn perform(
     id: &str,
     attempt: i32,
     value: Value,
+    solver: Option<&SolverProcess>,
 ) -> Result<bool, sqlx::Error> {
     if !super::renew(pool, id, attempt).await? {
         return Ok(false);
@@ -208,7 +266,7 @@ pub(crate) async fn perform(
         let request: Native = serde_json::from_value(value).map_err(|_| "Invalid solver job")?;
         request.validate()?;
         let bytes = serde_json::to_vec(&request.solver).map_err(|_| "Invalid solver recipe")?;
-        let result = send(&bytes).await?;
+        let result = send(&bytes, solver).await?;
         let evidence = json!({"provider":"lab","solverRequest":request.solver,"evidence":result});
         let bytes =
             serde_json::to_vec(&evidence).map_err(|_| "Could not serialize solver evidence")?;

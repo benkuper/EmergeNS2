@@ -1,16 +1,25 @@
 <script lang="ts">
+  import { base } from '$app/paths'
   import type { RunSpec } from '@core/contracts/types'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { download } from './tools'
-  import { localAnalysisLimitSeconds, type LabCapabilities } from './provider'
+  import { validPacBound, type PacJob, type PacResult, type PacSupport } from './pac'
+  import { localAnalysisLimitSeconds, supportsNativeAnalysis, type LabCapabilities } from './provider'
   import ResearchJobs from './ResearchJobs.svelte'
   import Eigenmodes from './Eigenmodes.svelte'
   let {
     spec,
     restart,
     lab = null,
-  }: { spec: RunSpec; restart: (values: number[]) => void; lab?: LabCapabilities | null } = $props()
+    findLab,
+  }: {
+    spec: RunSpec
+    restart: (values: number[]) => void
+    lab?: LabCapabilities | null
+    findLab: () => Promise<LabCapabilities | null>
+  } = $props()
   let stage = $state<{ text: string; kind: string }>()
+  let jobs = $state.raw<ResearchJobs>()
   let request = $state({
     kind: 'steady',
     level: 1,
@@ -25,6 +34,11 @@
   let endpointLevels = $state<Record<string, number | undefined>>({})
   let pathSeries = $state(0)
   let gridDenominator = $state(1)
+  const pacModule: string | undefined = import.meta.env.VITE_LOCAL_Z3_MODULE
+  let pacBound = $state<number | undefined>(10)
+  let pacWorker = $state.raw<Worker>()
+  let pacTimer: ReturnType<typeof setTimeout>
+  let pac = $state<{ index: number; bound: number; result?: PacResult }>()
   function currentRequest() {
     if (request.kind === 'path') {
       const endpoint =
@@ -53,58 +67,195 @@
     }
     return { kind: request.kind }
   }
-  let worker = $state.raw<Worker>(),
+  let analysis = $state.raw<AbortController>(),
+    labActive = $state(false),
+    activity = $state(''),
     error = $state(''),
-    report = $state.raw<any>(),
-    timer: ReturnType<typeof setTimeout>
+    report = $state.raw<any>()
   let evidence = $derived(report?.evidence)
   let submittedModel = $state('')
   const canRestart = $derived(submittedModel === JSON.stringify(spec.model))
-  function stop() {
-    clearTimeout(timer)
-    worker?.terminate()
-    worker = undefined
+  function stopPac() {
+    clearTimeout(pacTimer)
+    pacWorker?.terminate()
+    pacWorker = undefined
   }
-  onDestroy(stop)
-  function start() {
-    stop()
+  onDestroy(() => {
+    analysis?.abort()
+    stopPac()
+  })
+
+  function analyzeLocally(input: RunSpec, recipe: ReturnType<typeof currentRequest>, signal: AbortSignal) {
+    const worker = new Worker(new URL('./research.worker.ts', import.meta.url), { type: 'module' })
+    let timer: ReturnType<typeof setTimeout>
+    let abort: () => void
+    return new Promise((resolve, reject) => {
+      abort = () => reject(signal.reason)
+      signal.addEventListener('abort', abort, { once: true })
+      signal.throwIfAborted()
+      worker.onmessage = ({ data }) => {
+        if (data.error) reject(Error(data.error))
+        else resolve(data.out)
+      }
+      worker.onerror = () => reject(Error('Analysis unavailable'))
+      timer = setTimeout(
+        () => reject(Error('Time budget reached. Inconclusive.')),
+        localAnalysisLimitSeconds * 1000,
+      )
+      worker.postMessage({ spec: input, request: recipe })
+    }).finally(() => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', abort)
+      worker.terminate()
+    })
+  }
+
+  async function start() {
+    if (analysis) return
+    stopPac()
+    pac = undefined
+    const active = new AbortController()
+    analysis = active
+    const { signal } = active
+    const input = spec
+    const recipe = currentRequest()
+    submittedModel = JSON.stringify(input.model)
     error = ''
     report = undefined
     pathSeries = 0
-    submittedModel = JSON.stringify(spec.model)
-    worker = new Worker(new URL('./research.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = ({ data }) => {
-      report = data.out
-      error = data.error ?? ''
-      stop()
-    }
-    worker.onerror = () => {
-      error = 'Analysis unavailable'
-      stop()
-    }
-    worker.postMessage({ spec, request: currentRequest() })
-    timer = setTimeout(() => {
-      error = 'Time budget reached. Inconclusive.'
-      stop()
-    }, localAnalysisLimitSeconds * 1000)
-  }
-  function solver(kind: string, cores?: any[], review = false) {
-    const source = !review || cores ? (report?.spec ?? spec) : spec
-    const payload =
-      kind === 'polynomial'
-        ? { kind, spec: source }
-        : {
-            kind,
-            spec: source,
-            supports: cores?.map((c) => ({ species: c.species, reactions: c.reactions })),
-            bound: 10,
-            ...(kind === 'cac' ? { gridDenominator } : {}),
+    let fallback = false
+    let nativeComplete = false
+    try {
+      activity = 'Choosing analysis tools…'
+      const available = lab ?? (await findLab())
+      signal.throwIfAborted()
+      if (available?.automatic) {
+        await tick()
+        const native = recipe.kind === 'steady' ? 'polynomial' : recipe.kind === 'cores' ? 'discover' : ''
+        if (native && supportsNativeAnalysis(input, available, native)) {
+          labActive = true
+          activity = native === 'polynomial' ? 'Searching with msolve…' : 'Searching with Z3…'
+          try {
+            const result = await jobs?.submitAutomatically(
+              { kind: native, text: JSON.stringify({ solver: solverPayload(native, input) }) },
+              AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+            )
+            const status = result?.evidence.status
+            nativeComplete = status === 'witnessFound' || status === 'provenUnsatUnderBounds'
+            fallback = !nativeComplete
+          } catch {
+            fallback = true
           }
+          signal.throwIfAborted()
+        }
+        if (!nativeComplete && available.studies.includes(recipe.kind)) {
+          labActive = true
+          activity = 'Analyzing on the lab…'
+          try {
+            const result = await jobs?.submitAutomatically(
+              { kind: recipe.kind, text: JSON.stringify({ spec: input, request: recipe }) },
+              AbortSignal.any([signal, AbortSignal.timeout(150_000)]),
+            )
+            signal.throwIfAborted()
+            if (result) {
+              report = result
+              activity = fallback ? 'Lab study completed after the native solver search.' : 'Lab study completed.'
+              return
+            }
+            fallback = true
+          } catch {
+            fallback = true
+          }
+        }
+      }
+      signal.throwIfAborted()
+      labActive = false
+      activity = nativeComplete
+        ? 'Calculating additional numerical results on this device…'
+        : fallback
+          ? 'Using this device after the lab could not complete the analysis…'
+          : 'Analyzing on this device…'
+      report = await analyzeLocally(input, recipe, signal)
+      activity = nativeComplete
+        ? 'Native solver and numerical results are ready.'
+        : fallback
+          ? 'Completed on this device after the lab could not complete the analysis.'
+          : 'Completed on this device.'
+    } catch (reason) {
+      activity = nativeComplete ? 'Native solver results are ready.' : ''
+      if (!signal.aborted) error = reason instanceof Error ? reason.message : String(reason)
+    } finally {
+      analysis = undefined
+      labActive = false
+    }
+  }
+  function solverPayload(kind: string, source: RunSpec, cores?: any[]) {
+    if (kind === 'polynomial') return { kind, spec: source }
+    return {
+      kind,
+      spec: source,
+      supports: cores?.map((c) => ({ species: c.species, reactions: c.reactions })),
+      bound: 10,
+      ...(kind === 'cac' ? { gridDenominator } : {}),
+    }
+  }
+  async function solver(kind: string, cores?: any[], review = false) {
+    const source = !review || cores ? (report?.spec ?? spec) : spec
+    const payload = solverPayload(kind, source, cores)
     if (review) {
-      stage = { text: JSON.stringify({ solver: payload }, null, 2), kind }
+      const submission = { text: JSON.stringify({ solver: payload }, null, 2), kind }
+      if (!lab?.automatic) {
+        stage = submission
+        return
+      }
+      if (analysis) return
+      const active = new AbortController()
+      analysis = active
+      labActive = true
+      activity = 'Checking with Z3…'
+      error = ''
+      try {
+        await jobs?.submitAutomatically(submission, active.signal)
+        activity = active.signal.aborted ? '' : 'Z3 check completed.'
+      } catch (reason) {
+        error = reason instanceof Error ? reason.message : String(reason)
+        activity = ''
+      } finally {
+        analysis = undefined
+        labActive = false
+      }
     } else {
       download(kind + '-request.json', JSON.stringify(payload, null, 2))
     }
+  }
+  function verifyPac({ species, reactions }: PacSupport, index: number) {
+    if (!pacModule || pacWorker || !validPacBound(pacBound)) return
+    const bound = pacBound
+    pac = { index, bound }
+    try {
+      const current = new Worker(new URL('./pac.worker.ts', import.meta.url), { type: 'module' })
+      pacWorker = current
+      const finish = (result: PacResult) => {
+        if (pacWorker !== current) return
+        pac = { index, bound, result }
+        stopPac()
+      }
+      current.onmessage = ({ data }: MessageEvent<PacResult>) => finish(data)
+      current.onerror = () => finish({ status: 'unknown', reason: 'Z3 is unavailable.' })
+      const job: PacJob = {
+        moduleUrl: new URL(`${base}/${pacModule}`, location.origin).href,
+        request: { kind: 'pac', spec: report.spec, supports: [{ species, reactions }], bound },
+      }
+      current.postMessage(job)
+      pacTimer = setTimeout(() => finish({ status: 'unknown', reason: 'Time budget reached.' }), 30_000)
+    } catch (error) {
+      stopPac()
+      pac = { index, bound, result: { status: 'unknown', reason: String(error) } }
+    }
+  }
+  function cancelPac() {
+    stopPac()
+    if (pac) pac.result = { status: 'unknown', reason: 'Verification cancelled.' }
   }
   function line(values: number[]) {
     const max = Math.max(...values),
@@ -119,10 +270,6 @@
 
 <section>
   <h2>Analysis · preview</h2>
-  <p>
-    Local computation, limited to {localAnalysisLimitSeconds} seconds. Scientific definitions await independent
-    review.
-  </p>
   <label
     >Analysis method<select bind:value={request.kind}>
       <option value="steady">Numerical steady states</option>
@@ -205,26 +352,33 @@
   {:else}
     <p>Damped Newton search on the dynamic subspace. Numerical candidates may omit roots.</p>
   {/if}
-  {#if worker}<button onclick={stop}>Cancel analysis</button>{:else}<button
-      class="primary"
-      onclick={start}>Analyze locally</button
-    >{/if}
+  {#if analysis}
+    <button onclick={() => analysis?.abort()}>{labActive ? 'Stop watching analysis' : 'Cancel analysis'}</button>
+  {:else}
+    <button class="primary" onclick={start}>Analyze</button>
+  {/if}
+  {#if activity}<p role="status">{activity}</p>{/if}
   {#if lab}
-    {#if lab.studies.includes(request.kind)}
-      <button
-        onclick={() =>
-          (stage = {
-            text: JSON.stringify({ spec, request: currentRequest() }, null, 2),
-            kind: request.kind,
-          })}>Review study for lab</button
-      >
+    {#if !lab.automatic}
+      <details>
+        <summary>Private lab tools</summary>
+        {#if lab.studies.includes(request.kind)}
+          <button
+            onclick={() =>
+              (stage = {
+                text: JSON.stringify({ spec, request: currentRequest() }, null, 2),
+                kind: request.kind,
+              })}>Review study for lab</button
+          >
+        {/if}
+        {#if request.kind === 'steady' && supportsNativeAnalysis(spec, lab, 'polynomial')}
+          <button onclick={() => solver('polynomial', undefined, true)}>Review msolve job</button>
+        {:else if request.kind === 'cores' && supportsNativeAnalysis(spec, lab, 'discover')}
+          <button onclick={() => solver('discover', undefined, true)}>Review Z3 discovery job</button>
+        {/if}
+      </details>
     {/if}
-    {#if request.kind === 'steady' && lab.nativeSolvers.includes('polynomial') && spec.model.species.filter((s) => !s.fixed).length <= 8}
-      <button onclick={() => solver('polynomial', undefined, true)}>Review msolve job</button>
-    {:else if request.kind === 'cores' && lab.nativeSolvers.includes('discover')}
-      <button onclick={() => solver('discover', undefined, true)}>Review Z3 discovery job</button>
-    {/if}
-    <ResearchJobs {lab} {stage} />
+    <ResearchJobs {lab} {stage} bind:this={jobs} />
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
   {#if evidence}
@@ -264,16 +418,42 @@
             bind:value={gridDenominator}
           /></label
         >{/if}
-      {#each evidence.cores as c}
+      {#if pacModule && evidence.cores.length}
+        <label>Z3 flux bound <input type="number" min="1" max="100" step="1" bind:value={pacBound} /></label>
+      {/if}
+      {#each evidence.cores as c, index}
         <h3>{c.species.join(' + ')} · {c.reactions.join(', ')}</h3>
+        {#if pacModule}
+          <button disabled={!!pacWorker || !validPacBound(pacBound)} onclick={() => verifyPac(c, index)}
+            >Verify PAC with Z3</button
+          >
+          {#if pac?.index === index}
+            {#if pacWorker}
+              <button onclick={cancelPac}>Cancel Z3 verification</button>
+              <p role="status">Checking PAC with Z3…</p>
+            {:else if pac.result}
+              <div role="status" aria-label="Z3 PAC result">
+                <p>Signed integer fluxes, absolute bound {pac.bound}</p>
+                {#if pac.result.status === 'witnessFound'}
+                  <p>PAC witness verified · minimum production {pac.result.minimumProduction}</p>
+                  <p>{Object.entries(pac.result.witness).map(([id, flux]) => `${id} = ${flux}`).join(' · ')}</p>
+                {:else if pac.result.status === 'provenUnsatUnderBounds'}
+                  <p>No PAC witness exists within this bound for this support.</p>
+                {:else}
+                  <p>Inconclusive · {pac.result.reason}</p>
+                {/if}
+              </div>
+            {/if}
+          {/if}
+        {/if}
         <button onclick={() => solver('pac', [c])}>Export PAC request</button><button
           onclick={() => solver('cac', [c])}>Export CAC request</button
         >
-        {#if lab?.nativeSolvers.includes('pac')}<button onclick={() => solver('pac', [c], true)}
-            >Review PAC job</button
+        {#if lab?.nativeSolvers.includes('pac')}<button disabled={!!analysis} onclick={() => solver('pac', [c], true)}
+            >{lab.automatic ? 'Check PAC with Z3' : 'Review PAC job'}</button
           >{/if}
-        {#if lab?.nativeSolvers.includes('cac')}<button onclick={() => solver('cac', [c], true)}
-            >Review CAC job</button
+        {#if lab?.nativeSolvers.includes('cac')}<button disabled={!!analysis} onclick={() => solver('cac', [c], true)}
+            >{lab.automatic ? 'Check CAC with Z3' : 'Review CAC job'}</button
           >{/if}
         <p>Flows {c.flows.join(', ')} · margin {c.margin} · kinetic check {c.cacStatus}</p>
         {#if c.kinetic}<p>Concentrations {c.kinetic.point.join(', ')} · margin {c.kinetic.margin}</p>

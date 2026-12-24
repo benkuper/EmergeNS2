@@ -13,6 +13,19 @@ pub fn recorded_cores(spec: &str, samples: &str) -> Result<String, String> {
     Ok(analysis::recorded_cores(&spec, &times, &values)?.to_string())
 }
 #[wasm_bindgen]
+pub fn compile_euler_sweep(spec: &str) -> Result<String, String> {
+    let spec: model::RunSpec = serde_json::from_str(spec).map_err(|e| e.to_string())?;
+    if spec.method != "euler"
+        || spec.equilibrium.is_some()
+        || !spec.model.pulses.is_empty()
+        || !spec.model.exchanges.is_empty()
+    {
+        return Err("Use Euler without feeds, diffusion or equilibrium stopping".into());
+    }
+    let channels = spec.compile()?;
+    Ok(serde_json::json!({ "channels": channels, "engine": engine::VERSION }).to_string())
+}
+#[wasm_bindgen]
 pub struct Simulation(engine::Run);
 #[wasm_bindgen]
 impl Simulation {

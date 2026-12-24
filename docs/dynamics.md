@@ -11,3 +11,9 @@ For decay from 2 µM over one second with 20 initial molecules the exact surviva
 The grid expands each patch into a distinct set of species. Undirected nearest-neighbor flow k(Cb−Ca) is divided by each receiving volume with opposing signs. Closed boundaries have no outside neighbors. Each endpoint must be dynamic and have the same finite positive volume across its incident edges. Self-edges are invalid. The explicit stability condition is dt Σk/V ≤ 1 at each patch. Rates inside a patch remain local. The UI offers a two-by-two grid and playback of its first species.
 
 The block ABI passes at most 10,000 f64 values to an isolated worker with no imports, a declared memory maximum of 64 pages and a one-second timeout. The module exports memory, buffer() returning a byte offset, and analyze(count) returning one finite f64. See extensions/mean/lib.rs. Limit use to trusted modules until review.
+
+## Euler sweeps
+
+Open **Studies → Initial conditions → Euler sweep** in the standalone app or browser. Choose a starting species and run up to 1,024 evenly spaced initial concentrations. The plot displays the final concentration of the selected output species. Export the JSON to save the run recipe, all endpoints, and the compute backend and precision.
+
+Sweeps use Euler without feeds, diffusion or equilibrium stopping. The default CPU provider uses up to four Wasm workers and f64 arithmetic. **WebGPU · f32 preview** runs the trajectories in parallel on a compatible GPU for models with up to 64 species. If WebGPU is unavailable or rejects the run, the workbench retries on the CPU and reports the reason with the results. Use the CPU setting for f64 reference results.
