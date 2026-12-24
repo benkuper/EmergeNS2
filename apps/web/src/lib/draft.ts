@@ -53,7 +53,20 @@ export async function recover() {
     return { ...draft, runs }
   })
 }
+// Serialize same-tab writes even without Web Locks. An earlier save must
+// never signal "saved" while a newer snapshot is still being written.
+let lastWrite = Promise.resolve()
 export async function persist(project: object, runs: ResultManifest[]) {
+  const write = () => commitDraft(project, runs)
+  let current = lastWrite.then(write, write)
+  lastWrite = current
+  for (;;) {
+    await current
+    if (current === lastWrite) return
+    current = lastWrite
+  }
+}
+function commitDraft(project: object, runs: ResultManifest[]) {
   return locked(async () => {
     const dir = await directory(),
       refs: (Ref | ResultManifest)[] = []

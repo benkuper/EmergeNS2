@@ -72,6 +72,28 @@ try {
       [1, 1, 8001],
     )
   }
+  // Three requests in the same event loop turn must only signal success
+  // once the newest snapshot has committed. Count writes before the first
+  // caller resolves, without adding a read which would itself take a lock.
+  const commits = await page.evaluate(async () => {
+    const proto = IDBObjectStore.prototype
+    const put = proto.put
+    const written = []
+    proto.put = function (value, ...args) {
+      this.transaction.addEventListener('complete', () => written.push(value.revision))
+      return put.call(this, value, ...args)
+    }
+    try {
+      const tasks = [3, 4, 1].map((revision) => drafts.persist({ revision }, [run]))
+      await tasks[0]
+      const observed = written.slice()
+      await Promise.all(tasks)
+      return observed
+    } finally {
+      proto.put = put
+    }
+  })
+  assert.deepEqual(commits, [3, 4, 1])
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: 1024 })
   const full = await page.evaluate(() => save())
