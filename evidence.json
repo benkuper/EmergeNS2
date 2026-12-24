@@ -149,7 +149,7 @@
   },
   "EN-38": {
     "done": false,
-    "note": "Rust and Python agree on action for nine combinations of mesh and initial path. [Independent reviewer reproduction](docs/review/README.md) pending."
+    "note": "Rust and Python agree on the paths, actions and recomputed residuals across nine cases. CI saves the comparison report. [Independent reviewer reproduction](docs/review/README.md) pending."
   },
   "EN-39": {
     "done": false,

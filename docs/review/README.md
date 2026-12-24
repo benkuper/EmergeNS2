@@ -27,7 +27,7 @@ Compare against [reference.json](reference.json). Independently implement or use
 
 ## Additional numerical check
 
-Run `python3 scripts/reproduce-path.py` from the root. This second implementation uses a tridiagonal Newton step and three initial shapes at 32, 64 and 128 intervals. For 32 intervals the straight start gives action 0.449277476974 and maximum absolute point difference 0.000001812 against the Rust result. [Numerical comparisons](refinement.json) are regression data. An independent reviewer still needs to reproduce and evaluate the results.
+Run `python3 scripts/reproduce-path.py` from the root. This second implementation uses a tridiagonal Newton step and three initial shapes at 32, 64 and 128 intervals. For 32 intervals the straight start gives action 0.449277476974 and maximum absolute point difference 0.000001812 against the Rust result. [Numerical comparisons](refinement.json) are regression data. To compare both implementations at all nine cases, run `cargo build --locked -p cli` followed by `python3 scripts/reproduce-path.py --native-cli target/debug/cli > path-comparison.json`. On Windows use `target/debug/cli.exe`. The report includes both sets of points, independently recomputed action and gradient, fixture and executable digests, and runtime information. Independent review still needs a named reviewer to reproduce and evaluate the results.
 
 ## Sign-off record
 
