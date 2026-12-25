@@ -33,10 +33,18 @@ const address = new Promise((resolve) => {
 })
 
 async function runExample(page) {
-  await page.getByText('Saved locally').first().waitFor()
+  await page.locator('.save-status time').waitFor()
   await page.getByRole('list', { name: 'Feature availability' }).getByText(/Z3 in Studies|Z3 optimized/).waitFor()
   await page.getByRole('list', { name: 'Feature availability' }).getByText('Polynomial search').waitFor()
-  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  const [submitted] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/v1/jobs',
+    ),
+    page.getByRole('button', { name: 'Run', exact: true }).click(),
+  ])
+  assert.equal(submitted.status(), 202)
   await page.locator('.uplot').first().waitFor()
 }
 
@@ -130,18 +138,25 @@ try {
   browser = await chromium.launch()
   const page = await browser.newPage({ serviceWorkers: 'block' })
   const externalRequests = []
+  const wasmResponses = []
+  page.on('response', (response) => {
+    if (response.ok() && response.url().endsWith('.wasm')) wasmResponses.push(response)
+  })
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url())
     if (url.origin === origin) return route.continue()
     externalRequests.push(url.href)
     return route.abort()
   })
-  const wasm = page.waitForResponse((response) => response.url().endsWith('.wasm') && response.ok())
   await page.goto(origin + '/workbench/')
   await runExample(page)
-  assert.match((await wasm).headers()['content-type'], /^application\/wasm\b/)
+  await page.getByRole('button', { name: 'Live run', exact: true }).click()
+  await page.getByLabel('Recorded run').locator('option[value="-1"]').waitFor({ state: 'attached' })
+  assert(wasmResponses.length > 0, 'The live simulation did not load WebAssembly')
+  for (const response of wasmResponses)
+    assert.match(response.headers()['content-type'], /^application\/wasm\b/)
   assert.deepEqual(externalRequests, [])
-  console.log('The packaged workbench ran a simulation with loopback traffic only.')
+  console.log('The packaged workbench ran its regular and live simulations with loopback traffic only.')
   if (webviewDebugPort) {
     native = await chromium.connectOverCDP('http://127.0.0.1:' + webviewDebugPort)
     const [context] = native.contexts()

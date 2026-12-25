@@ -807,6 +807,7 @@
   }
   $effect(() => {
     if (ready && draftWritable) {
+      savedAt = undefined
       queuedDraft = {
         project: {
           ...$state.snapshot(project),
