@@ -93,10 +93,10 @@ export function migrateLegacyProject(value: unknown) {
         (entity) =>
           entity.enabled !== false && editorByName.get(entity.niceName)?.get('/enabled') !== false,
       )
-  if (!entities.length) throw Error('The legacy project has no species to import')
+  if (!entities.length) throw Error('The legacy project has no entities to import')
 
-  const names = entities.map((entity) => name(useSnapshot ? entity.name : entity.niceName, 'species'))
-  if (new Set(names).size !== names.length) throw Error('Duplicate species name in legacy project')
+  const names = entities.map((entity) => name(useSnapshot ? entity.name : entity.niceName, 'entity'))
+  if (new Set(names).size !== names.length) throw Error('Duplicate entity name in legacy project')
   const validId = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/
   const usedIds = new Set(names.filter((label) => validId.test(label)))
   let nextSpeciesId = 1
@@ -123,16 +123,15 @@ export function migrateLegacyProject(value: unknown) {
       name: label,
       initial: initial(setting('startConcent', useSnapshot ? 0 : 0.5)),
       fixed: setting('chemostat', false) === true,
-      source: number(setting('creationRate', 0.1), 'creation rate'),
+      source: number(setting('creationRate', 0), 'creation rate'),
       sink: number(setting('destructionRate', 0.1), 'destruction rate'),
     }
   })
 
-  const reactionNames: Record<string, string> = {}
   const resolve = (reference: unknown, reaction: string, fromEditor: boolean) => {
-    const label = name(reference, `species reference in ${reaction}`)
+    const label = name(reference, `entity reference in ${reaction}`)
     const id = fromEditor ? editorTargets.get(targetName(label)) : idsByName.get(label)
-    if (!id) throw Error(`Unknown or ambiguous legacy species “${label}” in reaction “${reaction}”`)
+    if (!id) throw Error(`Unknown or ambiguous legacy entity “${label}” in reaction “${reaction}”`)
     return id
   }
   const reactionId = () => {
@@ -148,7 +147,6 @@ export function migrateLegacyProject(value: unknown) {
       ? savedReactions.map((reaction) => {
           const label = name(reaction.name, 'reaction')
           const id = reactionId()
-          reactionNames[id] = label
           return {
             id,
             left: savedSide(reaction, 'reactants').map((ref) => resolve(ref, label, false)),
@@ -176,7 +174,6 @@ export function migrateLegacyProject(value: unknown) {
               : number(params.get('/energyBarrier') ?? 1, 'energy barrier')
           const activation = barrier + Math.max(leftEnergy, rightEnergy)
           const id = reactionId()
-          reactionNames[id] = label
           return [
             {
               id,
@@ -231,5 +228,5 @@ export function migrateLegacyProject(value: unknown) {
     const tolerance = number(simulation.get('/eps') ?? 0.0001, 'equilibrium tolerance')
     if (tolerance > 0) spec.equilibrium = tolerance
   }
-  return { version: 1, spec: validate(spec), 'ui.reactionNames': reactionNames }
+  return { version: 1, spec: validate(spec) }
 }

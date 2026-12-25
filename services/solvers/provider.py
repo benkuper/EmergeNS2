@@ -23,11 +23,13 @@ def exact(value):
     return Fraction(d)
 
 
-def check(s):
+def check(s, *, structural_pac=False):
     m = s["model"]
-    require(s["version"] == 1 and m["unit"] == "µM" and not m.get("pulses")
-            and not m.get("exchanges"), "Only autonomous single-patch mass action")
-    require(0 < len(m["species"]) <= 64 and len(m["reactions"]) <= 128)
+    require(s["version"] == 1 and m["unit"] == "µM")
+    require(structural_pac or not (m.get("pulses") or m.get("exchanges")),
+            "Only autonomous single-patch mass action")
+    species_max, reactions_max = (1000, 10000) if structural_pac else (64, 128)
+    require(0 < len(m["species"]) <= species_max and len(m["reactions"]) <= reactions_max)
     ids = set()
     for item in m["species"] + m["reactions"]:
         key = item["id"]
@@ -139,7 +141,7 @@ def polynomial(spec):
     species, reactions = check(spec)
     keys = [k for k, s in species.items() if not s["fixed"]]
     n = len(keys)
-    require(1 <= n <= 8, "msolve supports one to eight dynamic species")
+    require(n, "msolve requires at least one dynamic species")
     initial = [exact(species[k]["initial"]) for k in keys]
     zero = (0,) * n
     unit = [tuple(int(i == j) for j in range(n)) for i in range(n)]
@@ -254,15 +256,14 @@ def query(code, names, deadline):
     return "sat", raw
 
 
-def discover(spec, bound, size, limit):
-    """Enumerate minimal PACs within a shared signed integer flow box."""
-    species, reactions = check(spec)
-    require(type(bound) is int and 1 <= bound <= 100)
-    require(type(size) is int and 2 <= size <= 16)
-    require(type(limit) is int and 1 <= limit <= 32)
+def discover(spec, bound=None, size=None, limit=None):
+    """Enumerate minimal PACs with optional bounds on flux, support and results."""
+    species, reactions = check(spec, structural_pac=True)
+    require(bound is None or type(bound) is int and bound >= 1)
+    require(size is None or type(size) is int and size >= 2)
+    require(limit is None or type(limit) is int and limit >= 1)
     deadline = time.monotonic() + 10
     keys = [k for k in species if not species[k]["fixed"]]
-    require(keys, "No internal species")
     flags = {k: f"v{i}" for i, k in enumerate(keys)}
     flows = {r["id"]: f"v{i+len(keys)}" for i, r in enumerate(reactions)}
     names = [*flags.values(), *flows.values()]
@@ -273,9 +274,14 @@ def discover(spec, bound, size, limit):
         code.append(f"(assert (and (>= {v} 0) (<= {v} 1)))")
     for r in reactions:
         v = flows[r["id"]]
-        lo = neg(bound) if exact(r["reverse"]) else 0
-        hi = bound if exact(r["rate"]) else 0
-        code.append(f"(assert (and (>= {v} {lo}) (<= {v} {hi})))")
+        if not exact(r["reverse"]):
+            code.append(f"(assert (>= {v} 0))")
+        elif bound is not None:
+            code.append(f"(assert (>= {v} {neg(bound)}))")
+        if not exact(r["rate"]):
+            code.append(f"(assert (<= {v} 0))")
+        elif bound is not None:
+            code.append(f"(assert (<= {v} {bound}))")
         for side in ("left", "right"):
             members = " ".join(flags[k] for k in r[side] if k in flags)
             code.append(f"(assert (=> (distinct {v} 0) (> (+ 0 {members}) 0)))")
@@ -292,7 +298,8 @@ def discover(spec, bound, size, limit):
            "limit": limit, "status": "unknown", "completeUnderBounds": False, "cores": []}
     # With all smaller cardinalities exhausted, each new unblocked witness
     # is minimal by inclusion in the selected integer domain.
-    for total in range(2, min(size, len(names)) + 1):
+    upper_size = len(names) if size is None else min(size, len(names))
+    for total in range(2, upper_size + 1) if keys and reactions else ():
         while True:
             status, values = query(code + [f"(assert (= (+ {count}) {total}))"], names, deadline)
             if status == "unsat":
@@ -306,7 +313,7 @@ def discover(spec, bound, size, limit):
             # Recheck the original model and the blocking clauses independently.
             valid = (internal and active and len(internal) + len(active) == total
                      and all(values[v] in (0, 1) for v in flags.values())
-                     and all(abs(f) <= bound for f in witness.values()))
+                     and (bound is None or all(abs(f) <= bound for f in witness.values())))
             for r in active:
                 f = witness[r["id"]]
                 valid = (valid and exact(r["rate" if f > 0 else "reverse"])
@@ -321,7 +328,7 @@ def discover(spec, bound, size, limit):
             out["cores"].append({"species": internal, "reactions": list(witness),
                                  "witness": witness, "minimumProduction": min(margins)})
             out["status"] = "witnessFound"
-            if len(out["cores"]) >= limit:
+            if limit is not None and len(out["cores"]) >= limit:
                 out["stop"] = "resultLimit"
                 return out
             blocked = [flags[k] for k in internal] + [flows[k] for k in witness]
@@ -332,12 +339,16 @@ def discover(spec, bound, size, limit):
     return out
 
 
-def z3(spec, task, supports, bound, grid_denominator=1):
-    species, reactions = check(spec)
-    require(task in ("pac","multi-pac","cac") and 0 < len(supports) <= 16)
+def z3(spec, task, supports, bound=None, grid_denominator=1):
+    require(task in ("pac", "multi-pac", "cac") and supports)
+    kinetic = task == "cac"
+    species, reactions = check(spec, structural_pac=not kinetic)
     require(type(grid_denominator) is int and 1 <= grid_denominator <= 100)
-    require(task == "cac" or grid_denominator == 1, "Concentration grid is only supported for CAC")
-    require(type(bound) is int and 1 <= bound <= 100)
+    require(kinetic or grid_denominator == 1, "Concentration grid is only supported for CAC")
+    if kinetic:
+        require(type(bound) is int and 1 <= bound <= 100 and len(supports) <= 16)
+    else:
+        require(bound is None or type(bound) is int and bound >= 1)
     by_id = {r["id"]: r for r in reactions}
     used = {}
     constraints = []
@@ -351,14 +362,15 @@ def z3(spec, task, supports, bound, grid_denominator=1):
             used[j] = r
         for i in keys:
             constraints.append({j: by_id[j]["right"].count(i)-by_id[j]["left"].count(i) for j in rx})
-    kinetic = task == "cac"
     upper = bound * grid_denominator if kinetic else bound
     variables = [i for i in species if not species[i]["fixed"]] if kinetic else list(used)
     names = {key: f"v{i}" for i,key in enumerate(variables)}
     code = ["(set-option :timeout 8000)"]
-    for key,v in names.items():
-        code += [f"(declare-const {v} Int)",
-                 f"(assert (and (>= {v} {1 if kinetic else neg(bound)}) (<= {v} {upper}) (distinct {v} 0)))"]
+    for v in names.values():
+        code += [f"(declare-const {v} Int)", f"(assert (distinct {v} 0))"]
+        if upper is not None:
+            lower = 1 if kinetic else neg(bound)
+            code.append(f"(assert (and (>= {v} {lower}) (<= {v} {upper})))")
     def rate(value):
         q = exact(value)
         return f"(/ {q.numerator}.0 {q.denominator}.0)"
@@ -397,7 +409,8 @@ def z3(spec, task, supports, bound, grid_denominator=1):
         return result
 
     values = {k:raw[v] for k,v in names.items()}
-    require(all(v != 0 and abs(v) <= upper and (not kinetic or v > 0) for v in values.values()))
+    require(all(v != 0 and (upper is None or abs(v) <= upper) and (not kinetic or v > 0)
+                for v in values.values()))
     if kinetic:
         values = {key: Fraction(v, grid_denominator) for key, v in values.items()}
     def evaluate(r,side,k):
@@ -416,6 +429,8 @@ def z3(spec, task, supports, bound, grid_denominator=1):
         result["exactWitness"] = {key: str(v) for key, v in values.items()}
         result["netFluxes"] = {key: str(v) for key, v in checked.items()}
         values = {key: int(v) if v.denominator == 1 else float(v) for key, v in values.items()}
+    else:
+        values = {key: v if abs(v) <= (2**53 - 1) else str(v) for key, v in values.items()}
     result.update(status="witnessFound",witness=values,minimumProduction=str(min(margins)))
     return result
 
@@ -428,10 +443,11 @@ def main(data):
     require(len(data)<=1048576)
     p=json.loads(data,parse_float=Decimal)
     if p["kind"] == "discover":
-        return discover(p["spec"], p.get("bound", 10), p.get("maxSize", 8), p.get("limit", 16))
+        return discover(p["spec"], p.get("bound"), p.get("maxSize"), p.get("limit"))
     if p["kind"]=="polynomial":
         return polynomial(p["spec"])
-    return z3(p["spec"],p["kind"],p["supports"],p.get("bound",10),p.get("gridDenominator",1))
+    default_bound = 10 if p["kind"] == "cac" else None
+    return z3(p["spec"],p["kind"],p["supports"],p.get("bound",default_bound),p.get("gridDenominator",1))
 
 
 if __name__ == "__main__":

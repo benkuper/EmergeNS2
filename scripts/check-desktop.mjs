@@ -34,8 +34,8 @@ const address = new Promise((resolve) => {
 
 async function runExample(page) {
   await page.getByText('Saved locally').first().waitFor()
-  await page.locator('[data-status="available"]').filter({ hasText: 'Z3 jobs' }).waitFor()
-  await page.locator('[data-status="limited"]').filter({ hasText: 'msolve jobs' }).waitFor()
+  await page.getByRole('list', { name: 'Feature availability' }).getByText(/Z3 in Studies|Z3 optimized/).waitFor()
+  await page.getByRole('list', { name: 'Feature availability' }).getByText('Polynomial search').waitFor()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await page.locator('.uplot').first().waitFor()
 }

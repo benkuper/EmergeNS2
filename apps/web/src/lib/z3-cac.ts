@@ -48,7 +48,9 @@ export function solveCac(
   model: Model,
   evaluate: Evaluate,
 ): Z3Result {
-  if (!inIntegerRange(gridDenominator, 1, 100)) throw Error('Set a grid denominator from 1 to 100.')
+  if (!inIntegerRange(gridDenominator, 1, Number.MAX_SAFE_INTEGER) ||
+    !Number.isSafeInteger(bound * gridDenominator))
+    throw Error('Choose a positive grid whose upper index is a safe integer.')
   const grid = BigInt(gridDenominator)
   const supports = checkSupports(model, requested)
   const reactions = usedReactions(supports)

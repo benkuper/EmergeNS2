@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rememberDisclosure } from './workbench-ui.svelte'
   import type { ResultManifest } from '@core/contracts/types'
   import { analyze } from '@core/extension-host/analysis'
   import mean from './wasm/mean.wasm?url'
@@ -66,15 +67,15 @@
         <dt>Final time (s)</dt>
         <dd>{reading(r.t.at(-1))}</dd>
       </div>
-      <div>
-        <dt>Provider</dt>
-        <dd>{r.provider}</dd>
-      </div>
     </dl>
-    <details class="data-disclosure">
+    <details class="data-disclosure" {@attach rememberDisclosure('run-provenance')}>
       <summary>Run provenance</summary>
       <div class="data-disclosure-body">
         <dl class="data-metrics">
+          <div>
+            <dt>Provider</dt>
+            <dd>{r.provider}</dd>
+          </div>
           <div>
             <dt>Seed</dt>
             <dd>{r.spec.seed}</dd>
@@ -173,7 +174,7 @@
       </table>
     </div>
     {#if r.values.length > 1}
-      <details class="data-disclosure">
+      <details class="data-disclosure" {@attach rememberDisclosure('run-phase-portrait')}>
         <summary>Phase portrait</summary>
         <div class="data-disclosure-body">
           <canvas bind:this={canvas} width="500" height="260" aria-label="Phase portrait"></canvas>

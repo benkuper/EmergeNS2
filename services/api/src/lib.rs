@@ -148,7 +148,7 @@ async fn publish(
         Ok((manifest, bytes)) => ("completed", None, Some(manifest), Some(bytes)),
     };
     let sha = bytes.as_ref().map(|b| format!("{:x}", Sha256::digest(b)));
-    let result=sqlx::query("UPDATE jobs SET state=$3,reason=$4,manifest=$5,artifact=$6,checksum=$7,partial=NULL,progress=1,lease=NULL WHERE id=$1 AND attempt=$2 AND state='running' AND lease>now() AND expires>now()")
+    let result=sqlx::query("UPDATE jobs SET state=$3,reason=$4,manifest=$5,artifact=$6,checksum=$7,partial=NULL,progress=1,lease=NULL,completed=CASE WHEN $3='completed' THEN clock_timestamp() END WHERE id=$1 AND attempt=$2 AND state='running' AND lease>now() AND expires>now()")
  .bind(id).bind(attempt).bind(state).bind(reason).bind(manifest).bind(bytes).bind(sha).execute(pool).await?;
     Ok(result.rows_affected() == 1)
 }

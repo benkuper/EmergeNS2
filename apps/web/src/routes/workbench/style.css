@@ -66,6 +66,26 @@
   gap: 3px;
   flex: none;
 }
+.workbench .header-run-selection {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.workbench .header-run-selection select {
+  width: clamp(100px, 13vw, 174px);
+  height: 29px;
+  padding: 2px 6px;
+  text-overflow: ellipsis;
+}
+.workbench .header-run-selection :is(.historical, .latest-run) {
+  color: #f5c69c;
+}
+.workbench .header-run-selection .historical {
+  border-color: #896b54;
+}
+.workbench .header-run-selection option {
+  color: var(--text);
+}
 .header-actions progress {
   width: clamp(42px, 9vw, 108px);
   height: 6px;
@@ -394,6 +414,39 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+.workbench .result-graph-view:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.workbench .result-traces {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.workbench .icon-button.plot-home {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  width: 24px;
+  height: 23px;
+  min-height: 23px;
+}
+.result-traces .u-over {
+  cursor: grab;
+  touch-action: none;
+}
+.result-traces .u-over[data-panning] {
+  cursor: grabbing;
+}
+.result-traces .u-over[data-focusing] {
+  cursor: crosshair;
+}
+.result-traces .u-select {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  outline: 1px solid var(--accent);
+}
 .workbench .panel-subview section:not(.data-card) {
   padding: 0;
   margin: 0;
@@ -579,12 +632,56 @@
   border-radius: var(--radius);
   transition: background-color 145ms;
 }
+.workbench .species-list {
+  container: species-list / inline-size;
+}
 .workbench .species-row {
   display: grid;
-  grid-template-columns: 15px minmax(0, 1fr) 25px minmax(40px, 48px) minmax(43px, 48px) 25px;
+  grid-template-columns: minmax(56px, 1fr) minmax(40px, 54px) minmax(43px, 54px) 20px 25px 25px;
   gap: 4px;
   align-items: center;
   padding-inline: 5px;
+}
+/* Keep 56px for the label before fitting the remaining columns, gaps, and padding. */
+@container species-list (width < 239px) {
+  .workbench .species-row {
+    grid-template-columns: minmax(56px, 1fr) minmax(40px, 54px) minmax(43px, 54px) 25px 25px;
+  }
+  .workbench .species-row > :is(.species-color, .color-options:popover-open) {
+    display: none;
+  }
+}
+@container species-list (width < 215px) {
+  .workbench .species-row {
+    grid-template-columns: minmax(56px, 1fr) minmax(40px, 54px) 25px 25px;
+  }
+  .workbench .species-current {
+    display: none;
+  }
+}
+@container species-list (width < 168px) {
+  .workbench .species-row {
+    grid-template-columns: minmax(56px, 1fr) 25px 25px;
+  }
+  .workbench :is(.species-column-headings, .species-start) {
+    display: none;
+  }
+}
+@container species-list (width < 124px) {
+  .workbench .species-row {
+    grid-template-columns: minmax(56px, 1fr) 25px;
+  }
+  .workbench .species-row > .include-item {
+    display: none;
+  }
+}
+@container species-list (width < 95px) {
+  .workbench .species-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbench .species-row > .remove-item {
+    display: none;
+  }
 }
 .workbench .species-column-headings {
   color: var(--muted);
@@ -611,11 +708,11 @@
   cursor: grab;
 }
 .workbench .species-start {
-  grid-column: 4;
+  grid-column: 2;
   min-width: 0;
 }
 .workbench .species-current {
-  grid-column: 5;
+  grid-column: 3;
   min-width: 0;
 }
 .workbench .species-row output {
@@ -636,20 +733,41 @@
   appearance: none;
 }
 .workbench .species-color {
-  width: 25px;
-  height: 25px;
-  min-height: 25px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
   color: var(--species-color);
   background: color-mix(in srgb, var(--species-color) 13%, transparent);
+}
+.workbench .species-color svg {
+  width: 12px;
+  height: 12px;
 }
 .workbench .manager-item :is(.row, .name-editor) {
   min-width: 0;
   flex: 1;
 }
-.workbench .manager-item .remove-item {
+.workbench .manager-item .remove-item,
+.workbench .include-item {
   min-height: 25px;
   height: 25px;
   width: 25px;
+}
+.workbench .include-item {
+  flex: none;
+}
+.workbench .include-item svg {
+  width: 13px;
+  height: 13px;
+}
+.workbench .include-item[aria-pressed='true']:not(.inactive, :hover, :focus-visible) {
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+.workbench .include-item.inactive {
+  color: #fab387;
+}
+.workbench .include-item[aria-pressed='false'] {
+  color: var(--danger);
 }
 .workbench .network-canvas:focus-visible {
   outline: 2px solid var(--accent);
@@ -731,12 +849,19 @@
 .workbench .reaction-row b {
   color: #ecc29f;
 }
+.workbench .manager-item.excluded :is(.row b, .name-editor),
+.workbench .inspector-heading.excluded :is(h2, b, .name-editor) {
+  color: var(--muted);
+  font-weight: normal;
+}
+.workbench .inspector-heading.excluded > svg {
+  color: var(--muted);
+}
 .workbench .run-row {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  gap: 4px;
 }
 .workbench .run-row > span {
+  flex: none;
   color: var(--muted);
   font-size: 11px;
 }
@@ -845,8 +970,20 @@
   color: var(--text);
   resize: vertical;
 }
-.workbench .inspected-item + .inspected-item {
-  margin-top: 18px;
+.workbench .mixed-value {
+  --mixed-color: #e6ba89;
+  border-color: color-mix(in srgb, var(--mixed-color) 45%, var(--line));
+}
+.workbench .mixed-value::placeholder,
+.workbench .mixed-value > small,
+.workbench :is(.species-color, .check-field).mixed-value {
+  color: var(--mixed-color);
+}
+.workbench .mixed-value::placeholder {
+  opacity: 1;
+}
+.workbench .species-color.mixed-value {
+  background: color-mix(in srgb, var(--mixed-color) 13%, transparent);
 }
 .workbench .inspector dl {
   display: grid;
@@ -1197,6 +1334,15 @@
   .header-actions progress {
     display: none;
   }
+  .app-header {
+    flex-wrap: wrap;
+  }
+  .workbench .header-actions {
+    margin-inline-start: auto;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 @media (max-width: 480px) {
   .app-header {
@@ -1213,8 +1359,19 @@
   .workbench .header-actions {
     gap: 2px;
   }
+  .header-separator {
+    margin-inline: 1px;
+  }
+  .workbench .header-run-selection select {
+    width: 73px;
+    padding-inline: 4px;
+  }
   .workbench .header-actions .icon-button {
     width: 25px;
+  }
+  .workbench .header-actions .pac-button {
+    gap: 4px;
+    padding-inline: 5px;
   }
   .status-bar-details {
     gap: 7px;
@@ -1223,9 +1380,14 @@
     display: none;
   }
 }
+@media (max-width: 420px) {
+  .workbench .brand span {
+    display: none;
+  }
+}
 @media (max-width: 350px) {
   .app-header small,
-  .workbench .brand span {
+  .header-separator {
     display: none;
   }
 }

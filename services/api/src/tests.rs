@@ -100,6 +100,9 @@ async fn durable_lab() {
         assert_eq!(code, 200);
         if path == "/events" {
             assert!(String::from_utf8(b).unwrap().contains("completed"))
+        } else if path.is_empty() {
+            let status: Value = serde_json::from_slice(&b).unwrap();
+            assert!(status["completedAt"].is_string());
         } else if path == "/result" {
             let r: model::Manifest = serde_json::from_slice(&b).unwrap();
             assert_eq!(r.provider, "lab");

@@ -3,8 +3,11 @@
   import { colorSwatches, validColor } from './species-colors'
   import { openPopover } from './popover'
 
-  let { name, color, change }: { name: string; color: string; change: (color: string) => void } =
-    $props()
+  let {
+    name,
+    color,
+    change,
+  }: { name: string; color: string | undefined; change: (color: string) => void } = $props()
   const id = $props.id()
   let menu: HTMLElement
   let expanded = $state(false)
@@ -13,21 +16,24 @@
   function toggle(trigger: HTMLButtonElement) {
     if (menu.matches(':popover-open')) menu.hidePopover()
     else {
-      hex = color
+      hex = color ?? ''
       openPopover(menu, trigger)
     }
   }
 </script>
 
 <button
-  class="icon-button species-color"
+  class={['icon-button species-color', { 'mixed-value': !color }]}
   style:--species-color={color}
   aria-label={'Color for ' + name}
+  aria-describedby={color ? undefined : id + '-mixed'}
   aria-expanded={expanded}
   aria-controls={id}
   data-help={'Change the display color for ' + name + '.'}
-  onclick={(event) => toggle(event.currentTarget)}><Pipette /></button
+  onclick={(event) => toggle(event.currentTarget)}
+  >{#if color}<Pipette />{:else}<span aria-hidden="true">-</span>{/if}</button
 >
+{#if !color}<span class="visually-hidden" id={id + '-mixed'}>Colors differ</span>{/if}
 <div
   {id}
   bind:this={menu}
@@ -43,7 +49,7 @@
         class="color-swatch"
         style:--swatch={swatch}
         aria-label={swatch}
-        aria-pressed={color.toLowerCase() === swatch}
+        aria-pressed={color?.toLowerCase() === swatch}
         data-help={'Set ' + name + ' to ' + swatch + '.'}
         onclick={() => {
           change(swatch)
@@ -55,9 +61,9 @@
   <div class="color-inputs">
     <input
       type="color"
-      value={color}
+      value={color ?? colorSwatches[0]}
       aria-label={'Custom color for ' + name}
-      data-help="Choose a custom species color."
+      data-help="Choose a custom entity color."
       oninput={(event) => {
         hex = event.currentTarget.value
         change(hex)
@@ -68,7 +74,8 @@
       data-help="Enter a six-digit hex color."
       value={hex}
       maxlength={7}
-      aria-invalid={!validColor(hex)}
+      placeholder={color ? undefined : '-'}
+      aria-invalid={!!hex && !validColor(hex)}
       oninput={(event) => {
         hex = event.currentTarget.value
         if (validColor(hex)) change(hex.toLowerCase())

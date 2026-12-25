@@ -4,13 +4,25 @@
   let proposedFeed = $state.raw<Pulse>(),
     feedRevision = $state(0)
   import Studies from '$lib/Studies.svelte'
+  import type { StudyResult } from '$lib/study-result'
   import Inspect from '$lib/Inspect.svelte'
   import Graph from '$lib/Graph.svelte'
-  import Racs from '$lib/Racs.svelte'
+  import ResultGraph from '$lib/ResultGraph.svelte'
+  import PacResults from '$lib/PacResults.svelte'
+  import { browserPacOptimizer, findPacs, type Core, type CoreSearch } from '$lib/core-search'
+  import { pacNetwork, readPacCalculation, type PacCalculation } from '$lib/pac-data'
   import SpeciesColor from '$lib/SpeciesColor.svelte'
   import { speciesColors } from '$lib/species-colors'
+  import { reactionEquation } from '$lib/reaction-equation'
+  import { compareRuns } from '$lib/run-comparison'
   import { trackHelp } from '$lib/hover-help'
-  import { retainRows, selectRow, type ListSelection, type SelectionMode } from '$lib/list-selection'
+  import {
+    retainRows,
+    selectRow,
+    selectionMode,
+    type ListSelection,
+    type SelectionMode,
+  } from '$lib/list-selection'
   import { archive, restore } from '@core/workbench/storage'
   import RunSamples from '$lib/RunSamples.svelte'
   import { isLegacyProject, migrateLegacyProject } from '@core/workbench/legacy'
@@ -39,18 +51,31 @@
     CircleDot,
     ArrowRightLeft,
     History,
+    SkipForward,
     LayoutTemplate,
+    CircleCheck,
+    CircleMinus,
+    CircleOff,
+    CirclePause,
   } from '@lucide/svelte'
   import { persist, recover, checkSpace } from '$lib/draft'
   import { del, get, set } from 'idb-keyval'
-  import type { RunSpec, ResultManifest, Reaction } from '@core/contracts/types'
-  import { example, Journal, apply, species, projection, estimate, type Proposal } from '@core/workbench'
+  import type { RunSpec, ResultManifest, Reaction, Species } from '@core/contracts/types'
+  import {
+    example,
+    Journal,
+    apply,
+    species,
+    projection,
+    estimate,
+    omitModelItems,
+    type Proposal,
+  } from '@core/workbench'
   import { guest } from '@core/extension-host'
   import template from '../../../../../design-kit/examples/double-selection.mjs?raw'
   import { builtin, invoke, download, type Pack } from '$lib/tools'
   import { submit, poll, request, RemoteJobCancelled, type Ticket } from '$lib/remote'
   import { discover, exceedsLocalRunLimit, start, type ConcentrationSample } from '$lib/provider'
-  import Plot from '$lib/Plot.svelte'
   import LiveField from '$lib/LiveField.svelte'
   import EditableName from '$lib/EditableName.svelte'
   import ReactionSide, { speciesDragType } from '$lib/ReactionSide.svelte'
@@ -59,20 +84,27 @@
   import PanelViews from '$lib/PanelViews.svelte'
   import FeatureStatus from '$lib/FeatureStatus.svelte'
   import { createWorkspace } from '$lib/workspace'
+  import { editorPreference, rememberDisclosure } from '$lib/workbench-ui.svelte'
   import './style.css'
+  const mixedValuesHelp = $props.id()
   const speciesIdPattern = new RegExp(modelSchema.properties.species.items.properties.id.pattern)
+  const concentrationFormat = new Intl.NumberFormat('en-US', {
+    useGrouping: false,
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  })
   const speciesFields = [
-    ['initial', 'Initial · µM', 'Initial', 'Starting concentration for the next run.'],
+    ['initial', 'Starting concentration', 'µM', 'Starting concentration for the next run.'],
     [
       'source',
-      'Source · µM/s',
-      'source',
+      'Creation rate',
+      'µM/s',
       'Concentration added per second, independent of the current level.',
     ],
     [
       'sink',
-      'Sink · /s',
-      'sink',
+      'Destruction rate',
+      's⁻¹',
       'First-order removal rate, proportional to the current concentration.',
     ],
   ] as const
@@ -81,15 +113,15 @@
     ['right', 'Products'],
   ] as const
   const reactionRates = [
-    ['rate', 'Forward rate'],
-    ['reverse', 'Reverse rate'],
+    ['rate', 'Association rate'],
+    ['reverse', 'Dissociation rate'],
   ] as const
   const simulationFields = [
     ['duration', 'Duration · s', 'Simulated time before the run stops.'],
     [
       'step',
       'Step · s',
-      'Integration step for Euler and noise runs, or observation interval for Gillespie runs.',
+      'Integration step or Gillespie observation interval. Euler can take smaller internal steps when needed.',
     ],
     ['every', 'Steps per sample', 'Record one concentration sample every N steps.'],
   ] as const
@@ -97,10 +129,14 @@
   let checkpoint = $state<string>()
   type ModelLabels = {
     descriptions: Map<string, string>
-    reactions: Map<string, string>
     feeds: (string | null)[]
+    excluded: Set<string>
   }
-  const emptyLabels = (): ModelLabels => ({ descriptions: new Map(), reactions: new Map(), feeds: [] })
+  const emptyLabels = (): ModelLabels => ({
+    descriptions: new Map(),
+    feeds: [],
+    excluded: new Set(),
+  })
   const labelSnapshots = new WeakMap<RunSpec, ModelLabels>()
   let modelLabels = $state.raw(emptyLabels())
   function storeLabels(snapshot: RunSpec, labels: ModelLabels) {
@@ -110,13 +146,30 @@
   function restoreLabels(snapshot: RunSpec, restored: RunSpec) {
     storeLabels(restored, labelSnapshots.get(snapshot) ?? emptyLabels())
   }
-  class RunName {
-    value = $state('')
+  class RunMetadata {
+    name = $state('')
+    coreActivity = $state.raw<CoreSearch>()
+    completedAt?: number
+    repeat = 0
+    labResult?: string
   }
-  const runNames = new WeakMap<ResultManifest, RunName>()
+  const runMetadata = new WeakMap<ResultManifest, RunMetadata>()
+  const lastRunRepeat = new Map<number, number>()
+  const runClock = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
   let journal = new Journal(undefined, restoreLabels)
   let spec = $state.raw<RunSpec>(journal.spec)
   let model = $derived(spec.model)
+  const runSpec = $derived.by(() => {
+    const active = omitModelItems(model, modelLabels.excluded)
+    return active === model ? spec : { ...spec, model: active }
+  })
+  const canRun = $derived(runSpec.model.species.length > 0)
+  const activeReactions = $derived(new Set(runSpec.model.reactions.map(({ id }) => id)))
+  const needsEntity = 'Include at least one entity to run the model.'
   let speciesSelection = $state.raw<ListSelection<string>>({ items: ['A'], anchor: 'A', active: 'A' })
   type Selection =
     | { kind: 'species' }
@@ -131,10 +184,21 @@
   let markedReactions = $derived(new Set(selectedReactions))
   let selectedRuns = $derived(target.kind === 'run' ? target.rows.items : [])
   let selectedFeeds = $derived(target.kind === 'feed' ? target.rows.items : [])
-  let reaction = $derived(
-    model.reactions.find((r) => target.kind === 'reaction' && r.id === target.rows.active),
-  )
+  let inspectedReactions = $derived(model.reactions.filter(({ id }) => markedReactions.has(id)))
   let inspectedRun = $derived(target.kind === 'run' ? target.rows.active : undefined)
+  const inspectedRunCompletedAt = $derived(inspectedRun && metadataFor(inspectedRun).completedAt)
+  const comparisonRun = $derived.by(() => {
+    if (!inspectedRun) return undefined
+    const revision = inspectedRun.spec.model.revision
+    const repeat = metadataFor(inspectedRun).repeat
+    const peers = runs
+      .filter((run) => run !== inspectedRun && run.spec.model.revision === revision)
+      .sort((a, b) => metadataFor(a).repeat - metadataFor(b).repeat)
+    return peers.findLast((run) => metadataFor(run).repeat < repeat) ?? peers[0]
+  })
+  const runDifferences = $derived(
+    inspectedRun && comparisonRun ? compareRuns(comparisonRun, inspectedRun) : [],
+  )
   let inspectedFeedIndex = $derived(target.kind === 'feed' ? target.rows.active : undefined)
   let inspectedFeed = $derived(
     inspectedFeedIndex === undefined ? undefined : model.pulses[inspectedFeedIndex],
@@ -145,19 +209,137 @@
   let controlHelp = $state('')
   let graphHelp = $state('')
   let colors = $state.raw(speciesColors(example.model.species))
+  const speciesInspector = $derived.by(() => {
+    const items = selectedSpecies
+    if (!items.length) return undefined
+    return {
+      count: items.length,
+      item: items.length === 1 ? items[0] : undefined,
+      ids: selected,
+      included: sharedValue(items, ({ id }) => !modelLabels.excluded.has(id)),
+      description: sharedValue(items, ({ id }) => modelLabels.descriptions.get(id) ?? ''),
+      color: sharedValue(items, ({ id }) => colors[id]?.toLowerCase()),
+      fixed: sharedValue(items, (item) => item.fixed),
+      fields: speciesFields.map(([field, label, unit, help]) => ({
+        field,
+        label,
+        unit,
+        help,
+        value: sharedValue(items, (item) => item[field]),
+      })),
+    }
+  })
+  const reactionInspector = $derived.by(() => {
+    const items = inspectedReactions
+    if (!items.length) return undefined
+    const item = items.length === 1 ? items[0] : undefined
+    return {
+      item,
+      name: item
+        ? reactionEquation(item.left, item.right, item.reverse > 0)
+        : items.length + ' reactions',
+      ids: selectedReactions,
+      included: sharedValue(items, ({ id }) => !modelLabels.excluded.has(id)),
+      excluded: items.every(({ id }) => !activeReactions.has(id)),
+      rate: sharedValue(items, (item) => item.rate),
+      sides: reactionSides.map(([field, label]) => ({
+        field,
+        label,
+        participants: sharedValue(items, (item) => item[field], sameParticipants),
+        minimum: items.every((item) => item[field === 'left' ? 'right' : 'left'].length) ? 0 : 1,
+      })),
+      rates: reactionRates.map(([field, label]) => ({
+        field,
+        label,
+        value: sharedValue(items, (item) => item[field]),
+      })),
+    }
+  })
+  const reactionRows = $derived(
+    model.reactions.map((item) => ({
+      item,
+      equation: reactionEquation(item.left, item.right, item.reverse > 0),
+      included: !modelLabels.excluded.has(item.id),
+      excluded: !activeReactions.has(item.id),
+    })),
+  )
   let workspace: ReturnType<typeof createWorkspace> | undefined
   let reduced = $state(false)
   let message = $state(''),
     ready = $state(false),
-    saved = $state(false)
+    savedAt = $state<Date>()
   let runs = $state.raw<ResultManifest[]>([]),
     index = $state(0),
     result = $derived(runs[index])
-  let resultView = $state('graph')
+  let runPicker: HTMLSelectElement
+  const modelView = editorPreference<string>('model-view', 'graph')
+  const resultView = editorPreference<string>('result-view', 'graph')
+  const extensionView = editorPreference<string>('extension-view', 'packages')
+  const activationEnergy = editorPreference<boolean>('activation-energy', false)
+  const outputEstimate = editorPreference<boolean>('output-estimate', false)
+  let studyResult = $state.raw<StudyResult>()
+  let studyProject = $state(0)
+  const saveStudyResult = $derived.by(() => {
+    const project = studyProject
+    return (result: StudyResult) => {
+      if (project === studyProject) studyResult = result
+    }
+  })
+  let pacSearch: AbortController | undefined
+  let pacCalculation = $state.raw<PacCalculation>()
+  let pacProgress = $state<number>()
+  let pacFound = $state(0)
+  let pacOptimized = $state(!!browserPacOptimizer)
+  let stopPacs: (() => void) | undefined
+  let pacError = $state('')
+  async function calculatePacs() {
+    if (!canRun) return fail(needsEntity)
+    pacSearch?.abort()
+    const active = new AbortController()
+    pacSearch = active
+    const snapshot = runSpec
+    const revision = snapshot.model.revision
+    const cores: Core[] = []
+    function save(report: CoreSearch) {
+      pacCalculation = { revision, report, network: pacNetwork(snapshot.model, report.cores) }
+    }
+    stopPacs = () => {
+      active.abort()
+      save({ cores, complete: false, truncated: true, reason: 'Search stopped.' })
+    }
+    pacProgress = revision
+    pacFound = 0
+    pacError = ''
+    resultView.value = 'pacs'
+    workspace?.show('results')
+    try {
+      const report = await findPacs(snapshot, active.signal,
+        (core) => {
+          cores.push(core)
+          pacFound = cores.length
+        },
+        (available) => (pacOptimized = available),
+      )
+      if (!active.signal.aborted) save(report)
+    } catch (reason) {
+      if (!active.signal.aborted) {
+        const message = reason instanceof Error ? reason.message : String(reason)
+        if (cores.length) save({ cores, complete: false, truncated: true, reason: message })
+        else pacError = message
+      }
+    } finally {
+      if (pacSearch === active) {
+        pacSearch = undefined
+        pacProgress = undefined
+        stopPacs = undefined
+      }
+    }
+  }
   let live = $state.raw<{ spec: RunSpec; sample: ConcentrationSample }>()
   let concentration = $derived.by(() => {
+    const liveReading = index === 0 ? live : undefined
     const reading =
-      live ??
+      liveReading ??
       (result
         ? {
             spec: result.spec,
@@ -167,12 +349,19 @@
     if (!reading) return undefined
     return {
       values: new Map(reading.spec.model.species.map((item, i) => [item.id, reading.sample.values[i]])),
-      description: live
+      description: liveReading
         ? 'Latest recorded sample in the running simulation'
         : 'Final sample of the selected run (revision ' + reading.spec.model.revision + ')',
       time: reading.sample.time,
     }
   })
+  const speciesRows = $derived(
+    model.species.map((item) => ({
+      item,
+      value: concentration ? concentration.values.get(item.id) : item.initial,
+      included: !modelLabels.excluded.has(item.id),
+    })),
+  )
   let job = $state.raw<ReturnType<typeof start>>(),
     progress = $state(0),
     paused = $state(false),
@@ -204,11 +393,11 @@
   let batch = $state(false)
   let secondInitial = $state(5)
   let submission = $derived.by(() => {
-    if (!batch || !lab || lab.batch < 2) return spec
-    const second = structuredClone(spec)
+    if (!batch || !lab || lab.batch < 2 || !canRun) return runSpec
+    const second = structuredClone(runSpec)
     second.model.species[0].initial = secondInitial
     second.seed = String(BigInt(spec.seed) + 1n)
-    return [spec, second]
+    return [runSpec, second]
   })
   let candidate = $state.raw<Awaited<ReturnType<typeof inspect>>>()
   let lock = $state.raw<{ id: string; version: string; digest: string } | null>(null)
@@ -284,7 +473,20 @@
     metric = ''
     workspace?.show('inspector', activate)
   }
-  function selectRun(run: ResultManifest, i: number, mode: SelectionMode = 'single') {
+  function viewRun(i: number) {
+    const next = runs[i]
+    if (!next || i === index) return
+    index = i
+    columns = next.spec.model.species.map(({ id }) => id)
+    metric = ''
+  }
+  function pickRun(i: number) {
+    viewRun(i)
+    if (target.kind === 'run' && runs[i]) {
+      target = { kind: 'run', rows: selectRow(runs, target.rows, runs[i], 'single') }
+    }
+  }
+  function selectRun(run: ResultManifest, mode: SelectionMode = 'single') {
     explicitlySelected = true
     const previous = target.kind === 'run' ? target.rows : undefined
     const rows = selectRow(runs, previous, run, mode)
@@ -292,11 +494,7 @@
     speciesSelection = { items: [] }
     pending = undefined
     proposedFeed = undefined
-    const active = rows.active
-    if (active) {
-      index = active === run ? i : runs.indexOf(active)
-      columns = active.spec.model.species.map((s) => s.id)
-    }
+    if (rows.active) viewRun(runs.indexOf(rows.active))
     metric = ''
   }
   function selectFeed(i: number, mode: SelectionMode) {
@@ -318,11 +516,42 @@
     const starter = structuredClone(example)
     starter.model.species = [species('A')]
     starter.model.reactions = []
-    saved = false
+    savedAt = undefined
     load({ version: 1, spec: starter, generator: defaultGenerator })
     message = ''
     checkpoint = undefined
     void del('checkpoint').catch(fail)
+  }
+  async function saveJson(chooseLocation = false) {
+    const name = 'project.json'
+    const data = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' })
+    const host = window as Window & {
+      showSaveFilePicker?: (options: {
+        suggestedName: string
+        types: { description: string; accept: Record<string, string[]> }[]
+      }) => Promise<FileSystemFileHandle>
+    }
+    if (!chooseLocation || !host.showSaveFilePicker) {
+      download(name, data)
+      return
+    }
+    let file: FileSystemFileHandle
+    try {
+      file = await host.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: 'JSON project', accept: { 'application/json': ['.json'] } }],
+      })
+    } catch (error) {
+      if (error instanceof DOMException) {
+        if (error.name === 'AbortError') return
+        if (error.name === 'SecurityError' || error.name === 'NotSupportedError') {
+          download(name, data)
+          return
+        }
+      }
+      throw error
+    }
+    await data.stream().pipeTo(await file.createWritable())
   }
   async function openFile(input: HTMLInputElement) {
     const file = input.files?.[0]
@@ -334,7 +563,7 @@
       if (filename.endsWith('.emergens')) {
         const saved = await restore(new Uint8Array(await file.arrayBuffer()))
         load(saved.project)
-        restoreRuns(saved.runs, saved.project['ui.runNames'])
+        restoreRuns(saved.runs, saved.project['ui.runNames'], saved.project['ui.runRecords'])
       } else {
         const data = JSON.parse(await file.text())
         if (filename.endsWith('.ens') || isLegacyProject(data)) {
@@ -385,14 +614,16 @@
     canRedo = $state(false),
     draftWritable = $state(true)
   function fail(e: unknown) {
-    message = String(e)
+    message = e instanceof Error ? e.message : String(e)
   }
   function load(p: any, showModel = true) {
     if (p?.version !== 1) throw Error('Unsupported project format')
     if (!p.model && !p.spec) throw Error('Missing model')
     const next = new Journal(p.model ? p : p.spec, restoreLabels)
     if (p.physics?.length) throw Error('Missing physics provider. Cannot load this model.')
-    unknownFields = Object.fromEntries(Object.entries(p).filter(([k]) => k.includes('.')))
+    unknownFields = Object.fromEntries(
+      Object.entries(p).filter(([key]) => key.includes('.') && key !== 'ui.reactionNames'),
+    )
     if (p.generator && ['composition-1', 'chain-1'].includes(p.generator.version)) {
       const g = p.generator
       generator = g.version
@@ -405,6 +636,7 @@
       count = g.count
     }
     index = 0
+    message = ''
     lock = p.lock ?? null
     if (lock && lock.digest !== installed?.digest)
       message =
@@ -420,10 +652,13 @@
     proposedFeed = undefined
     journal = next
     spec = next.spec
+    const excluded = new Set(Array.isArray(p['run.excluded']) ? p['run.excluded'] : [])
     storeLabels(spec, {
       descriptions: readLabels(p['ui.speciesDescriptions'], model.species),
-      reactions: readLabels(p['ui.reactionNames'], model.reactions),
       feeds: model.pulses.map((_, i) => readNameAt(p['ui.feedNames'], i)),
+      excluded: new Set(
+        [...model.species, ...model.reactions].map(({ id }) => id).filter((id) => excluded.has(id)),
+      ),
     })
     colors = speciesColors(spec.model.species, p['ui.speciesColors'])
     const id = spec.model.species[0].id
@@ -431,6 +666,13 @@
     target = { kind: 'species' }
     explicitlySelected = false
     pending = undefined
+    pacSearch?.abort()
+    pacProgress = undefined
+    pacError = ''
+    pacCalculation = readPacCalculation(p['analysis.pacs'], next.spec.model)
+    studyResult = undefined
+    studyProject += 1
+    lastRunRepeat.clear()
     runs = []
     columns = []
     lastEdit = undefined
@@ -445,7 +687,6 @@
       runs: runManager,
       model: editor,
       results,
-      racs,
       studies,
       extensions,
       inspector,
@@ -482,8 +723,14 @@
       .then(([p, ext]) => {
         if (ext && !safe) installed = ext
         if (p) {
-          load(p, false)
-          restoreRuns(p.runs ?? [], p['ui.runNames'])
+          const { runCoreActivityV1, ...savedProject } = p
+          load(savedProject, false)
+          studyResult = p.studyResult
+          const savedRuns: ResultManifest[] = p.runs ?? []
+          savedRuns.forEach((run, i) => {
+            metadataFor(run).coreActivity = runCoreActivityV1?.[i] ?? undefined
+          })
+          restoreRuns(savedRuns, p['ui.runNames'], p['ui.runRecords'])
         }
       })
       .catch((e) => {
@@ -496,6 +743,7 @@
       .then((value) => (discoveredLab = value))
     return () => {
       job?.cancel()
+      pacSearch?.abort()
       workspace?.dispose()
       workspace = undefined
       media.removeEventListener('change', syncMotion)
@@ -509,11 +757,16 @@
     spec,
     monitor,
     lock,
+    'analysis.pacs': pacCalculation,
     'ui.speciesColors': Object.fromEntries(model.species.map(({ id }) => [id, colors[id]])),
     'ui.speciesDescriptions': Object.fromEntries(modelLabels.descriptions),
-    'ui.reactionNames': Object.fromEntries(modelLabels.reactions),
     'ui.feedNames': model.pulses.map((_, i) => modelLabels.feeds[i] ?? null),
-    'ui.runNames': runs.map((run) => runName(run).value || null),
+    'ui.runNames': runs.map((run) => metadataFor(run).name || null),
+    'ui.runRecords': runs.map((run) => {
+      const { completedAt, repeat, labResult } = metadataFor(run)
+      return { completedAt, repeat, labResult }
+    }),
+    'run.excluded': [...modelLabels.excluded],
     generator: { version: generator, levels, limitA, limitB, requireReachable, density, seed, count },
   })
   let queuedDraft: { project: object; runs: ResultManifest[] } | undefined
@@ -526,7 +779,7 @@
       queuedDraft = undefined
       try {
         await persist(draft.project, draft.runs)
-        if (!queuedDraft) saved = true
+        if (!queuedDraft) savedAt = new Date()
       } catch (e) {
         if (!queuedDraft) fail(e)
       }
@@ -535,14 +788,21 @@
   }
   $effect(() => {
     if (ready && draftWritable) {
-      saved = false
-      queuedDraft = { project: $state.snapshot(project), runs }
+      savedAt = undefined
+      queuedDraft = {
+        project: {
+          ...$state.snapshot(project),
+          studyResult,
+          runCoreActivityV1: runs.map((run) => metadataFor(run).coreActivity ?? null),
+        },
+        runs,
+      }
       void saveDraft()
     }
   })
   let lastEdit: { session: symbol; spec: RunSpec } | undefined
   function edit(
-    change: (draft: RunSpec) => void,
+    change: (draft: RunSpec, excluded: Set<string>) => void,
     session?: symbol,
     renamedSpecies?: { from: string; to: string },
   ) {
@@ -554,7 +814,8 @@
           const previous = draft.model
           // The draft keeps pulse references when filtering, including identical feeds.
           const feeds = new Map(previous.pulses.map((pulse, i) => [pulse, labels.feeds[i]]))
-          change(draft)
+          const excluded = new Set(labels.excluded)
+          change(draft, excluded)
           if (previous !== draft.model) {
             labels = emptyLabels()
           } else {
@@ -562,11 +823,18 @@
             if (renamedSpecies) {
               const description = labels.descriptions.get(renamedSpecies.from)
               if (description) descriptions.set(renamedSpecies.to, description)
+              if (excluded.delete(renamedSpecies.from)) excluded.add(renamedSpecies.to)
             }
             labels = {
               descriptions,
-              reactions: retainLabels(labels.reactions, draft.model.reactions),
               feeds: draft.model.pulses.map((pulse) => feeds.get(pulse) ?? null),
+              excluded: excluded.size
+                ? new Set(
+                    [...draft.model.species, ...draft.model.reactions]
+                      .map(({ id }) => id)
+                      .filter((id) => excluded.has(id)),
+                  )
+                : excluded,
             }
           }
         },
@@ -625,7 +893,7 @@
   function renameSpecies(id: string, value: string) {
     if (!speciesIdPattern.test(value)) {
       fail(
-        'A species ID must start with a letter and use up to 64 letters, digits, underscores, or hyphens.',
+        'An entity ID must start with a letter and use up to 64 letters, digits, underscores, or hyphens.',
       )
       return
     }
@@ -678,19 +946,55 @@
   function readNameAt(value: unknown, index: number): string | null {
     return Array.isArray(value) && typeof value[index] === 'string' ? value[index] : null
   }
-  function changeModelLabel(field: 'descriptions' | 'reactions', id: string, value: string) {
-    const previous = modelLabels[field].get(id) ?? ''
-    if (previous === value) return
-    function setLabel(label: string) {
-      const labels = new Map(modelLabels[field])
-      if (label) labels.set(id, label)
-      else labels.delete(id)
-      storeLabels(spec, { ...modelLabels, [field]: labels })
+  function changeDescriptions(ids: string[], value: string) {
+    const previous = ids.map((id) => modelLabels.descriptions.get(id))
+    if (previous.every((label) => (label ?? '') === value)) return
+    function setLabels(values: (string | undefined)[]) {
+      const descriptions = new Map(modelLabels.descriptions)
+      ids.forEach((id, i) => {
+        const label = values[i]
+        if (label) descriptions.set(id, label)
+        else descriptions.delete(id)
+      })
+      storeLabels(spec, { ...modelLabels, descriptions })
     }
-    performEdit({ undo: () => setLabel(previous), redo: () => setLabel(value) })
+    performEdit({ undo: () => setLabels(previous), redo: () => setLabels(ids.map(() => value)) })
   }
-  function reactionName(id: string) {
-    return modelLabels.reactions.get(id) || id
+  function changeColors(ids: string[], color: string) {
+    colors = { ...colors, ...Object.fromEntries(ids.map((id) => [id, color])) }
+  }
+  function toggleIncluded(ids: string[], included: boolean | undefined) {
+    edit((_, excluded) => {
+      for (const id of ids) {
+        if (included) excluded.add(id)
+        else excluded.delete(id)
+      }
+    })
+  }
+  function inclusionHelp(name: string, included: boolean | undefined, blocked: boolean) {
+    if (included === undefined) return 'Mixed inclusion. Include ' + name + ' in runs.'
+    if (included && blocked)
+      return 'Inactive because a participating entity is excluded. Click to exclude ' + name + ' from runs.'
+    return (included ? 'Exclude ' : 'Include ') + name + ' in runs.'
+  }
+  function sharedValue<T, V>(items: T[], read: (item: T) => V, equal = Object.is): V | undefined {
+    const first = read(items[0])
+    return items.every((item) => equal(first, read(item))) ? first : undefined
+  }
+  function sameParticipants(a: string[], b: string[]) {
+    return a.length === b.length && a.toSorted().join(',') === b.toSorted().join(',')
+  }
+  function editSpecies(ids: string[], change: (item: Species) => void, session?: symbol) {
+    return edit(({ model }) => {
+      const selected = new Set(ids)
+      for (const item of model.species) if (selected.has(item.id)) change(item)
+    }, session)
+  }
+  function editReactions(ids: string[], change: (item: Reaction) => void, session?: symbol) {
+    return edit(({ model }) => {
+      const selected = new Set(ids)
+      for (const item of model.reactions) if (selected.has(item.id)) change(item)
+    }, session)
   }
   function feedName(pulse: Pulse, i: number) {
     return modelLabels.feeds[i] || feedDetails(pulse)
@@ -708,26 +1012,60 @@
     }
     performEdit({ undo: () => setName(previous), redo: () => setName(value) })
   }
-  function runName(run: ResultManifest) {
-    let name = runNames.get(run)
-    if (!name) {
-      name = new RunName()
-      runNames.set(run, name)
+  function metadataFor(run: ResultManifest) {
+    let metadata = runMetadata.get(run)
+    if (!metadata) {
+      metadata = new RunMetadata()
+      runMetadata.set(run, metadata)
     }
-    return name
+    return metadata
   }
-  function restoreRuns(items: ResultManifest[], names: unknown) {
-    items.forEach((run, i) => (runName(run).value = readNameAt(names, i) ?? ''))
+  function numberRun(run: ResultManifest) {
+    const metadata = metadataFor(run)
+    const revision = run.spec.model.revision
+    const last = lastRunRepeat.get(revision) ?? 0
+    metadata.repeat ||= last + 1
+    lastRunRepeat.set(revision, Math.max(last, metadata.repeat))
+  }
+  function restoreRuns(items: ResultManifest[], names: unknown, records: unknown) {
+    const usedNumbers = new Set<string>()
+    items.forEach((run, i) => {
+      const metadata = metadataFor(run)
+      const record = Array.isArray(records) ? records[i] : undefined
+      const time = record?.completedAt
+      const repeat = record?.repeat
+      const number = `${run.spec.model.revision}.${repeat}`
+      metadata.name = readNameAt(names, i) ?? ''
+      if (typeof time === 'number' && Number.isFinite(new Date(time).getTime())) {
+        metadata.completedAt = time
+      }
+      if (typeof record?.labResult === 'string') metadata.labResult = record.labResult
+      if (Number.isSafeInteger(repeat) && repeat > 0 && !usedNumbers.has(number)) {
+        metadata.repeat = repeat
+        usedNumbers.add(number)
+        numberRun(run)
+      }
+    })
+    for (const run of [...items].reverse()) numberRun(run)
     runs = items
     columns = items[0]?.spec.model.species.map(({ id }) => id) ?? []
   }
   function renameRun(run: ResultManifest, value: string) {
-    const name = runName(run)
-    const previous = name.value
-    performEdit({ undo: () => (name.value = previous), redo: () => (name.value = value) })
+    const metadata = metadataFor(run)
+    const previous = metadata.name
+    performEdit({ undo: () => (metadata.name = previous), redo: () => (metadata.name = value) })
   }
-  function runDetails(run: ResultManifest) {
-    return run.provider + ' · ' + run.spec.duration + ' s'
+  function runNumber(run: ResultManifest) {
+    const { repeat } = metadataFor(run)
+    const revision = run.spec.model.revision
+    return repeat > 1 ? `${revision}.${repeat}` : String(revision)
+  }
+  function runLabel(run: ResultManifest) {
+    return metadataFor(run).name || 'Run ' + runNumber(run)
+  }
+  function runTimeLabel(run: ResultManifest) {
+    const time = metadataFor(run).completedAt
+    return time === undefined ? '' : ' - ' + runClock.format(time)
   }
   function restoreEdit(direction: 'undo' | 'redo') {
     spec = journal[direction]()
@@ -743,28 +1081,10 @@
     if (!ids.length) return
     const removed = new Set(ids)
     if (model.species.every(({ id }) => removed.has(id))) {
-      fail('Keep at least one species in the model.')
+      fail('Keep at least one entity in the model.')
       return
     }
-    edit(({ model: draft }) => {
-      const positions = new Map<number, number>()
-      draft.species = draft.species.filter(({ id }, index) => {
-        if (removed.has(id)) return false
-        positions.set(index, positions.size)
-        return true
-      })
-      draft.reactions = draft.reactions.filter(
-        ({ left, right }) => !left.some((id) => removed.has(id)) && !right.some((id) => removed.has(id)),
-      )
-      draft.pulses = draft.pulses.filter(({ speciesId }) => !removed.has(speciesId))
-      if (draft.exchanges) {
-        draft.exchanges = draft.exchanges.flatMap((exchange) => {
-          const a = positions.get(exchange.a)
-          const b = positions.get(exchange.b)
-          return a === undefined || b === undefined ? [] : [{ ...exchange, a, b }]
-        })
-      }
-    })
+    edit(({ model: draft }) => Object.assign(draft, omitModelItems(draft, removed)))
   }
   function deleteReactions(ids: string[]) {
     if (!ids.length) return
@@ -780,13 +1100,23 @@
       draft.pulses = draft.pulses.filter((_, index) => !removed.has(index))
     })
   }
-  function replaceRuns(next: ResultManifest[]) {
+  function replaceRuns(next: ResultManifest[], preferred = result) {
     const current = result
-    const nextIndex = next.indexOf(current)
+    const nextIndex = next.indexOf(preferred)
     runs = next
     index = nextIndex >= 0 ? nextIndex : Math.max(0, Math.min(index, next.length - 1))
-    if (nextIndex < 0) columns = next[index]?.spec.model.species.map(({ id }) => id) ?? []
-    if (target.kind === 'run') target = { kind: 'run', rows: retainRows(target.rows, next) }
+    const viewed = next[index]
+    if (viewed !== current) columns = viewed?.spec.model.species.map(({ id }) => id) ?? []
+    if (target.kind === 'run') {
+      const rows = retainRows(target.rows, next)
+      target = {
+        kind: 'run',
+        rows:
+          viewed && viewed !== current && rows.active !== viewed
+            ? selectRow(next, rows, viewed, 'single')
+            : rows,
+      }
+    }
     metric = ''
   }
   function deleteRuns(items: ResultManifest[]) {
@@ -801,6 +1131,8 @@
       undo: () => {
         const restored = runs.filter((run) => !removed.has(run))
         for (const { run, position, following } of placements) {
+          const { labResult } = metadataFor(run)
+          if (labResult && restored.some((item) => metadataFor(item).labResult === labResult)) continue
           const anchor = following ? restored.indexOf(following) : -1
           const at = anchor < 0 ? Math.min(position, restored.length) : anchor
           restored.splice(at, 0, run)
@@ -820,9 +1152,23 @@
       !ready ||
       event.defaultPrevented ||
       event.isComposing ||
-      event.altKey ||
       !(origin instanceof Element) ||
-      (origin !== document.body && !shell.contains(origin)) ||
+      (origin !== document.body && !shell.contains(origin))
+    )
+      return
+    if (
+      event.ctrlKey &&
+      !event.metaKey &&
+      event.shiftKey !== event.altKey &&
+      !event.getModifierState('AltGraph') &&
+      event.key.toLowerCase() === 's'
+    ) {
+      event.preventDefault()
+      if (!event.repeat) void saveJson(true).catch(fail)
+      return
+    }
+    if (
+      event.altKey ||
       origin.closest(
         'input:not([type=checkbox]), textarea, select, [contenteditable]:not([contenteditable=false]), :popover-open',
       )
@@ -830,6 +1176,18 @@
       return
     if (event.ctrlKey || event.metaKey) {
       const key = event.key.toLowerCase()
+      if (key === 'a' && !event.shiftKey) {
+        const rows =
+          target.kind === 'species'
+            ? speciesSelection
+            : target.kind === 'reaction'
+              ? target.rows
+              : undefined
+        if (!rows?.items.length) return
+        event.preventDefault()
+        if (!event.repeat) choose(rows.active ?? rows.items[0], 'all')
+        return
+      }
       if (key !== 'z' && key !== 'y') return
       event.preventDefault()
       const redo = key === 'y' || event.shiftKey
@@ -920,12 +1278,13 @@
     try {
       for (const input of inputs) {
         job = start(input, trackRun(input))
-        const out = await job.result
+        const { result: out, completedAt } = await job.result
+        metadataFor(out).completedAt = completedAt
+        numberRun(out)
         replaceRuns([out, ...runs].slice(0, 12))
       }
-      columns = runs[0].spec.model.species.map((s) => s.id)
-      index = 0
-      resultView = 'graph'
+      pickRun(0)
+      resultView.value = 'graph'
       workspace?.show('results')
     } catch (e) {
       fail(e)
@@ -937,20 +1296,21 @@
   }
   async function run(resume?: string, reconnect = false) {
     if (busy) return
+    if (!resume && !reconnect && !canRun) return fail(needsEntity)
     message = ''
     progress = 0
     paused = false
     busy = true
     metric = ''
     try {
-      const frozen: RunSpec = resume ? JSON.parse(resume).out.spec : spec
+      const frozen: RunSpec = resume ? JSON.parse(resume).out.spec : runSpec
       const size = estimate(frozen)
       const preferLab =
         !resume && runLocation === 'auto' && size.steps > 1_000_000 && !exceedsLocalRunLimit(size)
       const requiredLab = !resume && (reconnect || runLocation === 'lab')
       const input = requiredLab && !reconnect ? submission : frozen
       const connection = requiredLab || preferLab ? (lab ?? (await findLab())) : null
-      let out: ResultManifest | undefined
+      let outputs: ResultManifest[] = []
       let usedFallback = false
       if (requiredLab || connection?.methods.includes(frozen.method)) {
         try {
@@ -960,28 +1320,25 @@
             ticket = await submit(connection.apiBase, input)
           }
           if (!ticket) throw Error('No saved lab job')
-          const outputs = await poll(connection.apiBase, ticket, (p) => (progress = p))
-          out = outputs[0]
-          replaceRuns([
-            ...outputs.slice(1),
-            ...runs.filter(
-              (r) =>
-                !outputs.some(
-                  (o) =>
-                    o.digest &&
-                    r.digest === o.digest &&
-                    r.provider === o.provider &&
-                    r.engine === o.engine,
-                ),
-            ),
-          ])
+          const jobId = ticket.id
+          const response = await poll(connection.apiBase, ticket, (p) => (progress = p))
+          outputs = response.outputs.map((output, i) => {
+            const labResult = `${jobId}:${i}`
+            const existing = runs.find((run) => metadataFor(run).labResult === labResult)
+            if (existing) return existing
+            const metadata = metadataFor(output)
+            metadata.labResult = labResult
+            metadata.completedAt = response.completedAt
+            numberRun(output)
+            return output
+          })
         } catch (reason) {
           if (requiredLab || reason instanceof RemoteJobCancelled) throw reason
           usedFallback = true
           progress = 0
         }
       }
-      if (!out) {
+      if (!outputs.length) {
         await checkSpace(size.bytes)
         job = start(
           frozen,
@@ -992,12 +1349,14 @@
           },
           resume,
         )
-        out = await job.result
+        const { result: out, completedAt } = await job.result
+        metadataFor(out).completedAt = completedAt
+        numberRun(out)
+        outputs = [out]
       }
-      columns = out.spec.model.species.map((s) => s.id)
-      replaceRuns([out, ...runs].slice(0, 12))
-      index = 0
-      resultView = 'graph'
+      const completedRuns = [...outputs, ...runs.filter((run) => !outputs.includes(run))]
+      replaceRuns(completedRuns.slice(0, 12), outputs[0])
+      resultView.value = 'graph'
       workspace?.show('results')
       progress = 1
       if (usedFallback) message = 'Completed on this device after the lab could not complete the run.'
@@ -1072,7 +1431,16 @@
     <a href="{base}/" class="brand" aria-label="EmergeNS">
       <Network size={24} /><span>EmergeNS</span>
     </a>
-    <small>{saved ? 'Saved locally' : 'Local draft'}</small>
+    <small>
+      {#if savedAt}
+        Saved locally ·
+        <time datetime={savedAt.toISOString()} title={savedAt.toLocaleString('en-GB')}>
+          {savedAt.toLocaleTimeString('en-GB')}
+        </time>
+      {:else}
+        Local draft
+      {/if}
+    </small>
     <div class="grow"></div>
     <div class="header-actions">
       {#if busy}<progress value={progress} aria-label="Run progress"></progress>{/if}
@@ -1083,6 +1451,7 @@
         data-help="Restore the default Dockview panel arrangement."
         onclick={() => workspace?.reset()}><LayoutTemplate /></button
       >
+      <span class="header-separator" aria-hidden="true"></span>
       <button
         class="icon-button"
         title="Undo"
@@ -1103,6 +1472,7 @@
         disabled={!canRedo}
         onclick={() => restoreEdit('redo')}><Redo2 /></button
       >
+      <span class="header-separator" aria-hidden="true"></span>
       {#if job}
         <button
           class="icon-button"
@@ -1135,12 +1505,52 @@
           onclick={() => run()}><Play /></button
         >
       {/if}
+      <button
+        class="pac-button"
+        title="Calculate PACs"
+        data-help="Search the current model for potential autocatalytic cores."
+        disabled={!ready}
+        onclick={calculatePacs}><Play aria-hidden="true" />PAC</button
+      >
+      <div class="header-run-selection">
+        <select
+          aria-label="Recorded run"
+          class={{ historical: index > 0 }}
+          data-help={index > 0
+            ? 'Viewing an earlier recorded run.'
+            : 'Choose the recorded run to display throughout the workbench.'}
+          disabled={!runs.length}
+          bind:this={runPicker}
+          value={runs.length ? index : ''}
+          onchange={(event) => pickRun(Number(event.currentTarget.value))}
+        >
+          {#each runs as entry, i (entry)}
+            <option value={i}>
+              {runLabel(entry) + runTimeLabel(entry)}
+            </option>
+          {:else}
+            <option value="">No runs</option>
+          {/each}
+        </select>
+        {#if index > 0}
+          <button
+            class="icon-button latest-run"
+            type="button"
+            title="Return to latest run"
+            aria-label="Return to latest run"
+            onclick={() => {
+              pickRun(0)
+              runPicker.focus()
+            }}><SkipForward /></button
+          >
+        {/if}
+      </div>
       <span class="header-separator" aria-hidden="true"></span>
       <button
         class="icon-button"
         title="New project"
         aria-label="New"
-        data-help="Start a new project with one species and no reactions."
+        data-help="Start a new project with one entity and no reactions."
         disabled={busy || !ready}
         onclick={newProject}
       >
@@ -1165,9 +1575,10 @@
       />
       <button
         class="icon-button"
-        title="Save JSON"
+        title="Save JSON (Ctrl+Alt+S)"
         aria-label="Save JSON"
-        onclick={() => download('project.json', JSON.stringify(project, null, 2))}><Download /></button
+        aria-keyshortcuts="Control+Alt+S Control+Shift+S"
+        onclick={() => saveJson().catch(fail)}><Download /></button
       >
       <button
         class="icon-button"
@@ -1196,23 +1607,30 @@
           </div>
         {/if}
       </header>
-      {#if runLocation === 'lab'}
+      {#if runLocation === 'lab' && canRun}
         <div class="data-toolbar">
-        {#if lab.batch >= 2}
-          <label><input type="checkbox" bind:checked={batch} disabled={busy} />Include a second initial condition</label>
-          {#if batch}<label class="data-field"
-              >Second {spec.model.species[0].name} level · µM<input
-                type="number"
-                step="any"
-                min="0"
-                bind:value={secondInitial}
-                disabled={busy}
-              /></label
-            >{/if}
-        {/if}
-          <button onclick={() => download('lab-inputs.json', JSON.stringify(submission, null, 2))}><Download />Download inputs</button>
+          {#if lab.batch >= 2}
+            <label
+              ><input type="checkbox" bind:checked={batch} disabled={busy} />Include a second initial
+              condition</label
+            >
+            {#if batch}<label class="data-field"
+                >Second {runSpec.model.species[0].name} level · µM<input
+                  type="number"
+                  step="any"
+                  min="0"
+                  bind:value={secondInitial}
+                  disabled={busy}
+                /></label
+              >{/if}
+          {/if}
+          <button onclick={() => download('lab-inputs.json', JSON.stringify(submission, null, 2))}
+            ><Download />Download inputs</button
+          >
         </div>
-        <p class="data-muted">{spec.method.toUpperCase()} · {spec.duration} s · {lab.retention} h retention</p>
+        <p class="data-muted">
+          {spec.method.toUpperCase()} · {spec.duration} s · {lab.retention} h retention
+        </p>
       {/if}
     </section>
   {/if}
@@ -1227,13 +1645,15 @@
 
   <main class="workspace" bind:this={host} aria-label="Reaction network workbench" inert={!ready}></main>
   <footer class="status-bar">
-    <FeatureStatus {spec} lab={discoveredLab} {safe} />
+    <FeatureStatus spec={runSpec} lab={discoveredLab} {safe} {pacOptimized} />
     <div class="status-bar-details">
       <span class="footer-help" title={graphHelp || controlHelp || undefined}>
         {graphHelp || controlHelp}
       </span>
       <span>Revision {model.revision}</span>
-      <span class="network-count">{model.species.length} species</span>
+      <span class="network-count">
+        {model.species.length} {model.species.length === 1 ? 'entity' : 'entities'}
+      </span>
       <span class="network-count">{model.reactions.length} reactions</span>
       <span>{estimate(spec).samples.toLocaleString()} samples per run</span>
     </div>
@@ -1250,11 +1670,28 @@
   >
 {/snippet}
 
+{#snippet includeButton(name: string, ids: string[], included: boolean | undefined, blocked = false)}
+  <button
+    type="button"
+    class={['icon-button include-item', { inactive: included === true && blocked }]}
+    aria-label={'Include ' + name + ' in runs'}
+    aria-pressed={included ?? 'mixed'}
+    title={inclusionHelp(name, included, blocked)}
+    data-help={inclusionHelp(name, included, blocked)}
+    onclick={() => toggleIncluded(ids, included)}
+  >
+    {#if included === undefined}<CircleMinus aria-hidden="true" />
+    {:else if included && blocked}<CirclePause aria-hidden="true" />
+    {:else if included}<CircleCheck aria-hidden="true" />
+    {:else}<CircleOff aria-hidden="true" />{/if}
+  </button>
+{/snippet}
+
 {#snippet speciesManager()}
   <div class="manager">
     <div class="manager-heading">
-      <h2><CircleDot />Species <span>{model.species.length}</span></h2>
-      <button class="icon-button" aria-label="Add species" title="Add species" onclick={addSpecies}
+      <h2><CircleDot />Entities <span>{model.species.length}</span></h2>
+      <button class="icon-button" aria-label="Add entity" title="Add entity" onclick={addSpecies}
         ><Plus /></button
       >
     </div>
@@ -1265,33 +1702,24 @@
           >Conc.</span
         >
       </div>
-      {#each model.species.map( (item) => ({ item, value: concentration ? concentration.values.get(item.id) : item.initial }) ) as { item, value } (item.id)}
+      {#each speciesRows as { item, value, included } (item.id)}
         <div
-          class={['manager-item species-row', { chosen: markedSpecies.has(item.id) }]}
+          class={[
+            'manager-item species-row',
+            { chosen: markedSpecies.has(item.id), excluded: !included },
+          ]}
           style:--species-color={colors[item.id]}
           data-delete-kind="species"
           data-delete-id={item.id}
         >
-          <input
-            type="checkbox"
-            aria-label={'Include ' + item.id + ' in selection'}
-            data-help={'Include ' + item.name + ' in the species selection.'}
-            checked={markedSpecies.has(item.id)}
-            onclick={(event) => {
-              if (!event.shiftKey) return
-              event.preventDefault()
-              choose(item.id, 'range')
-            }}
-            onchange={() => choose(item.id, 'toggle')}
-          />
           <EditableName
             name={item.id}
-            field={'Species ID ' + item.id}
+            field={'Entity ID ' + item.id}
             detail={modelLabels.descriptions.get(item.id) ??
               (item.name === item.id ? undefined : item.name)}
             accessibleName={item.name === item.id ? item.id : item.id + ' ' + item.name}
             pressed={markedSpecies.has(item.id)}
-            help={(modelLabels.descriptions.get(item.id) ?? 'Select to inspect this species.') +
+            help={(modelLabels.descriptions.get(item.id) ?? 'Select to inspect this entity.') +
               ' Drag to Reactants or Products to add it to a reaction.'}
             select={(mode) => choose(item.id, mode, false)}
             activate={() => workspace?.show('inspector')}
@@ -1303,11 +1731,6 @@
               event.dataTransfer.setData(speciesDragType, item.id)
             }}
           />
-          <SpeciesColor
-            name={item.id}
-            color={colors[item.id]}
-            change={(color) => (colors = { ...colors, [item.id]: color })}
-          />
           <div class="species-start">
             <LiveField
               label="Start concentration"
@@ -1315,7 +1738,7 @@
               help={'Starting concentration of ' + item.name + ' in µM. Changes apply to the next run.'}
               compact
               type="number"
-              value={item.initial}
+              value={concentrationFormat.format(item.initial)}
               update={(text, session) =>
                 numberEdit(item.initial, text, session, (draft, start) => {
                   draft.model.species.find((species) => species.id === item.id)!.initial = start
@@ -1336,8 +1759,14 @@
                   ? concentration.description + ' at ' + concentration.time + ' s.'
                   : 'Starting concentration before the first run.')}
           >
-            {value === undefined ? '—' : +value.toPrecision(4)}
+            {value === undefined ? '—' : concentrationFormat.format(value)}
           </output>
+          <SpeciesColor
+            name={item.id}
+            color={colors[item.id]}
+            change={(color) => changeColors([item.id], color)}
+          />
+          {@render includeButton(item.id, [item.id], included)}
           {@render removeButton(
             item.id,
             () => deleteSpecies([item.id]),
@@ -1359,27 +1788,22 @@
         ><Plus /></button
       >
     </div>
-    {#each model.reactions as item (item.id)}
+    {#each reactionRows as { item, equation, included, excluded } (item.id)}
       <div
-        class={['manager-item', { chosen: markedReactions.has(item.id) }]}
+        class={['manager-item', { chosen: markedReactions.has(item.id), excluded }]}
         data-delete-kind="reaction"
         data-delete-id={item.id}
       >
-        <EditableName
-          class="reaction-row"
-          name={reactionName(item.id)}
-          field={'Name ' + item.id}
-          detail={(item.left.join(' + ') || '∅') +
-            (item.reverse ? ' ⇌ ' : ' → ') +
-            (item.right.join(' + ') || '∅')}
-          pressed={markedReactions.has(item.id)}
-          help={'Reaction ' + item.id + '. Select to inspect its participants and rate constants.'}
-          select={(mode) => choose(item.id, mode, false)}
-          activate={() => workspace?.show('inspector')}
-          coversRow={() => !!workspace?.sharesGroup('reactions', 'inspector')}
-          rename={(name) => changeModelLabel('reactions', item.id, name)}
-        />
-        {@render removeButton(item.id, () => deleteReactions([item.id]))}
+        <button
+          type="button"
+          class="row reaction-row"
+          aria-pressed={markedReactions.has(item.id)}
+          aria-keyshortcuts="Control+A Meta+A Delete Backspace"
+          data-help={equation + '. Select to inspect its participants and rate constants.'}
+          onclick={(event) => choose(item.id, selectionMode(event))}
+        ><b>{equation}</b></button>
+        {@render includeButton(equation, [item.id], included, excluded)}
+        {@render removeButton(equation, () => deleteReactions([item.id]))}
       </div>
     {:else}
       <p class="manager-empty">No reactions</p>
@@ -1398,20 +1822,16 @@
       >
         <EditableName
           class="run-row"
-          name={runName(run).value || runDetails(run)}
+          name={runLabel(run)}
           field={'Name run ' + (i + 1)}
-          detail={(runName(run).value ? runDetails(run) + ' · ' : '') +
-            'Revision ' +
-            run.spec.model.revision}
+          detail={runTimeLabel(run)}
           pressed={selectedRuns.includes(run)}
-          help={'Open the ' +
-            run.provider +
-            ' run for revision ' +
+          help={'Open the run for revision ' +
             run.spec.model.revision +
             ', ' +
             run.t.length +
             ' recorded samples.'}
-          select={(mode) => selectRun(run, i, mode)}
+          select={(mode) => selectRun(run, mode)}
           activate={() => workspace?.show('results')}
           coversRow={() => !!workspace?.sharesGroup('runs', 'results')}
           rename={(name) => renameRun(run, name)}
@@ -1431,9 +1851,10 @@
 {#snippet editor()}
   <PanelViews
     label="Model views"
+    bind:selected={modelView.value}
     views={[
       { id: 'graph', label: 'Graph', content: networkGraph, className: 'network-view' },
-      { id: 'generator', label: 'Generator', content: networkGenerator },
+      { id: 'generator', label: 'Generation', content: networkGenerator },
       { id: 'feeds', label: 'Scheduled feeds', content: scheduledFeeds },
     ]}
   />
@@ -1444,7 +1865,8 @@
     {model}
     {choose}
     {colors}
-    reactionNames={modelLabels.reactions}
+    excluded={modelLabels.excluded}
+    {activeReactions}
     describe={(text) => queueMicrotask(() => (graphHelp = text))}
     selection={target.kind === 'reaction' ? selectedReactions : selected}
   />
@@ -1463,7 +1885,7 @@
       ></label
     >
     <label>Seed<input bind:value={seed} /></label>
-    {#if generator === 'chain-1'}<label>Species count<input type="number" bind:value={count} /></label>
+    {#if generator === 'chain-1'}<label>Entity count<input type="number" bind:value={count} /></label>
     {:else}<p>
         Each level adds one building block. Include only compositions within the A and B limits.
       </p>
@@ -1482,8 +1904,8 @@
 {#snippet scheduledFeeds()}
   <p>
     {selected[0]
-      ? 'Feed species ' + selected[0] + ' after a step, before recording.'
-      : 'Select a species in the Species panel.'}
+      ? 'Feed entity ' + selected[0] + ' after a step, before recording.'
+      : 'Select an entity in the Entities panel.'}
   </p>
   <div class="view-fields">
     <label>Step number<input type="number" bind:value={feedStep} /></label>
@@ -1515,26 +1937,36 @@
 {/snippet}
 
 {#snippet studies()}
-  <Studies
-    {spec}
-    {lab}
-    {findLab}
-    restart={(values) => edit((d) => d.model.species.forEach((s, i) => (s.initial = values[i])))}
-    submit={localBatch}
-    {fail}
-  />
-{/snippet}
-
-{#snippet racs()}
-  <Racs {runs} {index} select={(i) => selectRun(runs[i], i)} />
+  {#if canRun}
+    {#key studyProject}
+      <Studies
+        spec={runSpec}
+        {lab}
+        {findLab}
+        result={studyResult}
+        saveResult={saveStudyResult}
+        restart={(values) => {
+          const initial = new Map(runSpec.model.species.map(({ id }, i) => [id, values[i]]))
+          edit(({ model }) => {
+            for (const item of model.species) item.initial = initial.get(item.id) ?? item.initial
+          })
+        }}
+        submit={localBatch}
+        {fail}
+      />
+    {/key}
+  {:else}
+    <p class="empty-selection">{needsEntity}</p>
+  {/if}
 {/snippet}
 
 {#snippet results()}
   <PanelViews
     label="Result views"
-    bind:selected={resultView}
+    bind:selected={resultView.value}
     views={[
-      { id: 'graph', label: 'Graph', content: resultGraph },
+      { id: 'graph', label: 'Graph', content: resultGraph, className: 'result-graph-view' },
+      { id: 'pacs', label: 'PACs', content: resultPacs },
       { id: 'stats', label: 'Stats', content: resultStats },
       { id: 'samples', label: 'Samples', content: resultSamples, className: 'sample-view' },
     ]}
@@ -1557,14 +1989,33 @@
 
 {#snippet resultGraph()}
   {#if result}
-    {#if result.t.length > 1}
-      <Plot {result} {colors} />
-    {:else}
-      <p>One observation at the initial state.</p>
-    {/if}
+    {#key result}
+      {const metadata = $derived(metadataFor(result))}
+      <div class="result-traces">
+        <ResultGraph
+          run={result}
+          {colors}
+          search={metadata.coreActivity}
+          onSearch={(report) => (metadata.coreActivity = report)}
+        />
+      </div>
+    {/key}
   {:else}
     {@render resultEmpty()}
   {/if}
+{/snippet}
+
+{#snippet resultPacs()}
+  <PacResults
+    calculation={pacCalculation}
+    currentRevision={model.revision}
+    {pacProgress}
+    {pacFound}
+    stop={() => stopPacs?.()}
+    {pacError}
+    {colors}
+    describe={(text) => queueMicrotask(() => (graphHelp = text))}
+  />
 {/snippet}
 
 {#snippet resultStats()}
@@ -1586,6 +2037,7 @@
 {#snippet extensions()}
   <PanelViews
     label="Extension views"
+    bind:selected={extensionView.value}
     views={[
       { id: 'packages', label: 'Packages', content: extensionPackages },
       { id: 'script', label: 'Script', content: selectionScript, className: 'script-view' },
@@ -1639,7 +2091,7 @@
             </tbody>
           </table>
         </div>
-        <details class="data-disclosure">
+        <details class="data-disclosure" {@attach rememberDisclosure('package-digest')}>
           <summary>Package digest</summary>
           <div class="data-disclosure-body data-code">{candidate.digest}</div>
         </details>
@@ -1699,7 +2151,7 @@
       >
       </header>
       <dl class="data-metrics">
-        <div><dt>Species</dt><dd>{proposedFeed.speciesId}</dd></div>
+        <div><dt>Entity</dt><dd>{proposedFeed.speciesId}</dd></div>
         <div><dt>Amount (µM)</dt><dd>{proposedFeed.amount}</dd></div>
         <div><dt>Step</dt><dd>{proposedFeed.step}</dd></div>
       </dl>
@@ -1722,7 +2174,7 @@
     </header>
     <div class="data-table" data-scroll>
       <table aria-label="Proposed concentration changes">
-        <thead><tr><th scope="col">Species</th><th scope="col" class="numeric">Current (µM)</th><th scope="col" class="numeric">Proposed (µM)</th></tr></thead>
+        <thead><tr><th scope="col">Entity</th><th scope="col" class="numeric">Current (µM)</th><th scope="col" class="numeric">Proposed (µM)</th></tr></thead>
         <tbody>
           {#each pending.ops as op}
             <tr><th scope="row">{op.speciesId}</th>
@@ -1751,7 +2203,7 @@
           <h3>{pack.schema.title}</h3>
           <div class="view-fields">
             <label
-              >Species<select bind:value={monitor.speciesId}
+              >Entity<select bind:value={monitor.speciesId}
                 >{#each model.species as s}<option value={s.id}>{s.name}</option>{/each}</select
               ></label
             >
@@ -1777,67 +2229,68 @@
   {/each}
 {/snippet}
 
-{#snippet reactionFields(item: Reaction, name: string)}
+{#snippet reactionFields({
+  item,
+  name,
+  ids,
+  included,
+  excluded,
+  rate,
+  sides,
+  rates,
+}: NonNullable<typeof reactionInspector>)}
   <div in:fly={{ y: 5, duration: reduced ? 0 : 160 }}>
-    <div class="inspector-heading">
+    <div class={['inspector-heading', { excluded }]}>
       <ArrowRightLeft size={17} />
       <div>
-        <small>Reaction{name !== item.id ? ' · ' + item.id : ''}</small>
-        <h2>
-          <EditableName
-            {name}
-            field={'Name ' + item.id}
-            rename={(name) => changeModelLabel('reactions', item.id, name)}
-          />
-        </h2>
+        {#if item}<small>Reaction</small>{/if}
+        <h2>{name}</h2>
       </div>
-      {@render removeButton(item.id, () => deleteReactions([item.id]))}
+      {@render includeButton(item ? name : 'selected reactions', ids, included, excluded)}
+      {@render removeButton(item ? name : 'selected reactions', () => deleteReactions(ids))}
     </div>
-    {#each reactionSides as [name, label]}
+    {#each sides as { field, label, participants, minimum } (field)}
       <ReactionSide
         {label}
-        ids={item[name]}
+        ids={participants}
         species={model.species}
-        minimum={item[name === 'left' ? 'right' : 'left'].length ? 0 : 1}
-        change={(ids) =>
-          edit((draft) => {
-            draft.model.reactions.find((r) => r.id === item.id)![name] = ids
+        {minimum}
+        change={(participants) =>
+          editReactions(ids, (item) => {
+            item[field] = participants
           })}
       />
     {/each}
-    {#each reactionRates as [name, label]}
+    {#each rates as { field, label, value } (field)}
       <LiveField
         {label}
-        name={name + ' ' + item.id}
-        help={name === 'rate'
+        help={field === 'rate'
           ? 'Rate constant for the reactants-to-products direction.'
           : 'Rate constant for the products-to-reactants direction.'}
         type="number"
-        value={item[name]}
-        update={(text, session) =>
-          numberEdit(item[name], text, session, (draft, value) => {
-            draft.model.reactions.find((r) => r.id === item.id)![name] = value
-          })}
+        {value}
+        mixed={value === undefined}
+        update={(text, session) => {
+          const next = Number(text)
+          if (next !== value) return editReactions(ids, (item) => (item[field] = next), session)
+        }}
       />
     {/each}
-    <Disclosure label="Activation energy">
+    <Disclosure label="Activation energy" bind:open={activationEnergy.value}>
       <p>Arrhenius conversion with a unit prefactor in the channel’s rate units.</p>
       <label class="field">Barrier · kJ/mol<input type="number" bind:value={barrier} /></label>
       <label class="field">Temperature · K<input type="number" bind:value={temperature} /></label>
       <div class="actions">
         <button
-          onclick={() =>
-            edit((draft) => {
-              draft.model.reactions.find((r) => r.id === item.id)!.rate = fromBarrier(
-                barrier,
-                temperature,
-              )
-            })}>Convert to rate</button
+          onclick={() => editReactions(ids, (item) => (item.rate = fromBarrier(barrier, temperature)))}
+          >Convert to rate</button
         >
         <button
+          disabled={rate === undefined}
           onclick={() => {
+            if (rate === undefined) return
             try {
-              barrier = barrierFromRate(item.rate, temperature)
+              barrier = barrierFromRate(rate, temperature)
             } catch (e) {
               fail(e)
             }
@@ -1850,9 +2303,10 @@
 
 {#snippet inspector()}
   <div class="inspector">
-    {#if reaction}
-      {#key reaction.id}
-        {@render reactionFields(reaction, reactionName(reaction.id))}
+    <span class="visually-hidden" id={mixedValuesHelp}>Values differ</span>
+    {#if reactionInspector}
+      {#key selectedReactions.join(',')}
+        {@render reactionFields(reactionInspector)}
       {/key}
     {:else if inspectedRun}
       {#key inspectedRun}
@@ -1860,10 +2314,10 @@
           <div class="inspector-heading">
             <History size={17} />
             <div>
-              <small>Run · Revision {inspectedRun.spec.model.revision}</small>
+              <small>Revision {inspectedRun.spec.model.revision} · Run {metadataFor(inspectedRun).repeat}</small>
               <h2>
                 <EditableName
-                  name={runName(inspectedRun).value || runDetails(inspectedRun)}
+                  name={runLabel(inspectedRun)}
                   field={'Name run ' + (runs.indexOf(inspectedRun) + 1)}
                   rename={(name) => renameRun(inspectedRun, name)}
                 />
@@ -1872,90 +2326,140 @@
             {@render removeButton('selected run', () => inspectedRun && deleteRuns([inspectedRun]))}
           </div>
           <dl>
-            <dt>Provider</dt>
-            <dd>{inspectedRun.provider}</dd>
+            {#if inspectedRunCompletedAt !== undefined}
+              <dt>Completed</dt>
+              <dd>{runClock.format(inspectedRunCompletedAt)}</dd>
+            {/if}
             <dt>Method</dt>
             <dd>{inspectedRun.spec.method}</dd>
+            <dt>Seed</dt>
+            <dd>{inspectedRun.spec.seed}</dd>
             <dt>Duration</dt>
             <dd>{inspectedRun.spec.duration} s</dd>
+            <dt>Step</dt>
+            <dd>{inspectedRun.spec.step} s</dd>
+            <dt>Steps per sample</dt>
+            <dd>{inspectedRun.spec.every}</dd>
             <dt>Samples</dt>
             <dd>{inspectedRun.t.length.toLocaleString()}</dd>
             <dt>Termination</dt>
             <dd>{inspectedRun.termination}</dd>
           </dl>
+          {#if comparisonRun}
+            <h3>Compared with {runLabel(comparisonRun)}</h3>
+            {#if runDifferences.length}
+              <dl>
+                {#each runDifferences as { label, value }}
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                {/each}
+              </dl>
+            {:else}
+              <p>Same model and run settings.</p>
+            {/if}
+          {/if}
         </div>
       {/key}
     {:else if inspectedFeed && inspectedFeedIndex !== undefined}
       {#key inspectedFeedIndex}
         {@render feedInspector(inspectedFeed, inspectedFeedIndex)}
       {/key}
-    {:else if selectedSpecies.length}
-      {#each selectedSpecies as item (item.id)}
-        <div class="inspected-item" in:fly={{ y: 5, duration: reduced ? 0 : 160 }}>
-          <div class="inspector-heading">
-            <CircleDot size={17} />
-            <div>
-              <small>Species{item.name !== item.id ? ' · ' + item.name : ''}</small>
-              <h2>
-                <EditableName
-                  name={item.id}
-                  field={'Species ID ' + item.id}
-                  rename={(name) => renameSpecies(item.id, name)}
-                />
-              </h2>
-            </div>
-            {@render removeButton(
-              item.id,
-              () => deleteSpecies([item.id]),
-              'Remove ' +
-                item.name +
-                ' and its dependent reactions, feeds, and exchanges. Undo restores them.',
-            )}
-          </div>
-          <label
-            class="field"
-            data-help="Optional description shown under the species name in the list."
-          >
-            Description
-            <textarea
-              class="species-description"
-              rows="2"
-              aria-label={'Description ' + item.id}
-              value={modelLabels.descriptions.get(item.id) ?? ''}
-              onchange={(event) => changeModelLabel('descriptions', item.id, event.currentTarget.value)}
-            ></textarea>
-          </label>
-          {#each speciesFields as [field, label, name, help]}
-            <LiveField
-              {label}
-              name={name + ' ' + item.id}
-              {help}
-              type="number"
-              value={item[field]}
-              update={(text, session) =>
-                numberEdit(item[field], text, session, (draft, value) => {
-                  draft.model.species.find((s) => s.id === item.id)![field] = value
-                })}
-            />
-          {/each}
-          <label
-            class="check-field"
-            data-help="Hold this species at its starting concentration throughout the simulation."
-            ><input
-              type="checkbox"
-              aria-label={'Fixed ' + item.id}
-              checked={item.fixed}
-              onchange={(e) =>
-                edit((draft) => {
-                  draft.model.species.find((s) => s.id === item.id)!.fixed = e.currentTarget.checked
-                })}
-            />Fixed concentration</label
-          >
-        </div>
-      {/each}
+    {:else if speciesInspector}
+      {#key selected.join(',')}
+        {@render speciesFieldsEditor(speciesInspector)}
+      {/key}
     {:else}
-      <p class="empty-selection">Select a species, reaction, or run to inspect it.</p>
+      <p class="empty-selection">Select an entity, reaction, or run to inspect it.</p>
     {/if}
+  </div>
+{/snippet}
+
+{#snippet speciesFieldsEditor({
+  count,
+  item,
+  ids,
+  included,
+  description,
+  color,
+  fixed,
+  fields,
+}: NonNullable<typeof speciesInspector>)}
+  <div in:fly={{ y: 5, duration: reduced ? 0 : 160 }}>
+    <div class={['inspector-heading', { excluded: included === false }]}>
+      <CircleDot size={17} />
+      <div>
+        {#if item}<small>Entity{item.name !== item.id ? ' · ' + item.name : ''}</small>{/if}
+        <h2>
+          {#if item}
+            <EditableName
+              name={item.id}
+              field={'Entity ID ' + item.id}
+              rename={(name) => renameSpecies(item.id, name)}
+            />
+          {:else}{count} entities{/if}
+        </h2>
+      </div>
+      {#if !item}
+        <SpeciesColor name="selected entities" {color} change={(color) => changeColors(ids, color)} />
+      {/if}
+      {@render includeButton(item?.id ?? 'selected entities', ids, included)}
+      {@render removeButton(
+        item?.id ?? 'selected entities',
+        () => deleteSpecies(ids),
+        'Remove ' +
+          (item?.name ?? 'the selected entities') +
+          ' and dependent reactions, feeds, and exchanges. Undo restores them.',
+      )}
+    </div>
+    <label class="field" data-help="Optional description shown under the entity name in the list.">
+      Description
+      <textarea
+        class={['species-description', { 'mixed-value': description === undefined }]}
+        rows="2"
+        aria-label={item ? 'Description ' + item.id : 'Description'}
+        aria-describedby={description === undefined ? mixedValuesHelp : undefined}
+        value={description ?? ''}
+        placeholder={description === undefined ? '-' : undefined}
+        onchange={(event) => changeDescriptions(ids, event.currentTarget.value)}
+      ></textarea>
+    </label>
+    {#if description === undefined}
+      <button onclick={() => changeDescriptions(ids, '')}>Clear descriptions</button>
+    {/if}
+    {#each fields as { field, label, unit, help, value } (field)}
+      <LiveField
+        label={label + ' · ' + unit}
+        name={item ? label + ' of ' + item.id : label}
+        {help}
+        type="number"
+        {value}
+        mixed={value === undefined}
+        update={(text, session) => {
+          const next = Number(text)
+          if (next !== value) return editSpecies(ids, (item) => (item[field] = next), session)
+        }}
+      />
+    {/each}
+    <label
+      class={['check-field', { 'mixed-value': fixed === undefined }]}
+      data-help="Hold this entity at its starting concentration throughout the simulation."
+    >
+      <input
+        type="checkbox"
+        aria-label={item ? 'Chemostat for ' + item.id : 'Chemostat'}
+        checked={fixed ?? false}
+        indeterminate={fixed === undefined}
+        onchange={(event) => {
+          const input = event.currentTarget
+          const before = spec
+          editSpecies(ids, (item) => (item.fixed = input.checked))
+          if (spec === before) {
+            input.checked = fixed ?? false
+            input.indeterminate = fixed === undefined
+          }
+        }}
+      />Chemostat
+    </label>
   </div>
 {/snippet}
 
@@ -1987,6 +2491,7 @@
       <FlaskConical size={17} />
       <h2>Run settings</h2>
     </div>
+    {#if !canRun}<p>{needsEntity}</p>{/if}
     {#if lab}
       <label class="field"
         >Run location
@@ -2008,7 +2513,7 @@
             if (draft.method !== 'euler') delete draft.equilibrium
           })}
       >
-        <option value="euler">Euler · fixed step</option>
+        <option value="euler">Euler</option>
         <option value="noise">Multiplicative noise</option>
         <option value="ssa">Gillespie events</option>
       </select></label
@@ -2088,11 +2593,11 @@
     {#if checkpoint}<button disabled={busy} onclick={() => run(checkpoint)}
         >Restore last pause</button
       >{/if}
-    <Disclosure label="Output estimate">
+    <Disclosure label="Output estimate" bind:open={outputEstimate.value}>
       <p>
-        {estimate(spec).steps.toLocaleString()} steps · {estimate(spec).samples.toLocaleString()} samples<br
+        {estimate(runSpec).steps.toLocaleString()} steps · {estimate(runSpec).samples.toLocaleString()} samples<br
         />
-        {(estimate(spec).bytes / 1024).toFixed(1)} KiB of values
+        {(estimate(runSpec).bytes / 1024).toFixed(1)} KiB of values
       </p>
     </Disclosure>
   </div>

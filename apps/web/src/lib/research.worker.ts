@@ -1,4 +1,4 @@
-import init, { analyze, recorded_cores } from './wasm/web_bindings'
+import init, { analyze, analyze_pacs, recorded_cores } from './wasm/web_bindings'
 import { runEscapeEnsemble } from './escape-ensemble'
 self.onmessage = async ({ data }) => {
   try {
@@ -13,7 +13,9 @@ self.onmessage = async ({ data }) => {
     const spec = JSON.stringify(data.spec)
     const out = data.samples
       ? recorded_cores(spec, JSON.stringify(data.samples))
-      : analyze(spec, JSON.stringify(data.request))
+      : data.request.kind === 'pac'
+        ? analyze_pacs(spec, (core) => self.postMessage({ core: JSON.parse(core) }))
+        : analyze(spec, JSON.stringify(data.request))
     self.postMessage({ out: JSON.parse(out) })
   } catch (e) {
     self.postMessage({ error: String(e) })

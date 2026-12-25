@@ -4,6 +4,7 @@
   import { csv } from '@core/workbench/storage'
   import { reading } from './result-format'
   import { download } from './tools'
+  import { rememberDisclosure } from './workbench-ui.svelte'
 
   let { result, columns = $bindable() }: { result: ResultManifest; columns: string[] } = $props()
   const pageSize = 100
@@ -28,7 +29,7 @@
       <Download />Export CSV
     </button>
   </header>
-  <details class="data-disclosure">
+  <details class="data-disclosure" {@attach rememberDisclosure('sample-columns')}>
     <summary>CSV columns · {columns.length} of {result.spec.model.species.length} selected</summary>
     <div class="data-disclosure-body">
       <div class="sample-columns" role="group" aria-label="CSV columns">

@@ -1,4 +1,26 @@
 use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(typescript_type = "(core: string) => void")]
+    pub type PacProgress;
+
+    #[wasm_bindgen(method, js_name = call, catch)]
+    fn call(this: &PacProgress, receiver: &JsValue, core: &str) -> Result<JsValue, JsValue>;
+}
+
+#[wasm_bindgen]
+pub fn analyze_pacs(spec: &str, progress: &PacProgress) -> Result<String, String> {
+    let spec = serde_json::from_str(spec).map_err(|e| e.to_string())?;
+    let request = serde_json::json!({"kind": "pac"});
+    let out = analysis::analyze_with_progress(&spec, &request, |core| {
+        progress
+            .call(&JsValue::UNDEFINED, &core.to_string())
+            .map(|_| ())
+            .map_err(|_| "Could not report PAC progress".to_owned())
+    })?;
+    Ok(out.to_string())
+}
 #[wasm_bindgen]
 pub fn analyze(spec: &str, request: &str) -> Result<String, String> {
     let s = serde_json::from_str(spec).map_err(|e| e.to_string())?;

@@ -22,24 +22,24 @@ enum Request {
     },
     Discover {
         spec: Value,
-        #[serde(default = "default_bound")]
-        bound: u32,
-        #[serde(default = "default_size", rename = "maxSize")]
-        max_size: u32,
-        #[serde(default = "default_limit")]
-        limit: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bound: Option<u64>,
+        #[serde(rename = "maxSize", skip_serializing_if = "Option::is_none")]
+        max_size: Option<usize>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        limit: Option<usize>,
     },
     Pac {
         spec: Value,
         supports: Vec<Support>,
-        #[serde(default = "default_bound")]
-        bound: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bound: Option<u64>,
     },
     MultiPac {
         spec: Value,
         supports: Vec<Support>,
-        #[serde(default = "default_bound")]
-        bound: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bound: Option<u64>,
     },
     Cac {
         spec: Value,
@@ -64,13 +64,6 @@ fn default_bound() -> u32 {
 fn one() -> u32 {
     1
 }
-fn default_size() -> u32 {
-    8
-}
-fn default_limit() -> u32 {
-    16
-}
-
 impl Native {
     pub fn validate(&self) -> Result<(), &'static str> {
         if let Request::Cac {
@@ -89,10 +82,7 @@ impl Native {
                 max_size,
                 limit,
             } => {
-                if !(1..=100).contains(bound)
-                    || !(2..=16).contains(max_size)
-                    || !(1..=32).contains(limit)
-                {
+                if bound == &Some(0) || max_size.is_some_and(|size| size < 2) || limit == &Some(0) {
                     return Err("Invalid discovery bounds");
                 }
                 spec
@@ -106,8 +96,20 @@ impl Native {
                 spec,
                 supports,
                 bound,
+            } => {
+                if bound == &Some(0) || supports.is_empty() {
+                    return Err("Invalid support bounds");
+                }
+                if supports.iter().any(|s| {
+                    s.species.len() > 1000
+                        || s.reactions.len() > 10000
+                        || s.species.iter().chain(&s.reactions).any(|id| id.len() > 64)
+                }) {
+                    return Err("Oversized supports");
+                }
+                spec
             }
-            | Request::Cac {
+            Request::Cac {
                 spec,
                 supports,
                 bound,
@@ -132,7 +134,15 @@ impl Native {
         }
         let species = model["species"].as_array().ok_or("Missing species")?;
         let reactions = model["reactions"].as_array().ok_or("Missing reactions")?;
-        if !(1..=64).contains(&species.len()) || reactions.len() > 128 {
+        let (species_max, reactions_max) = if matches!(
+            self.solver,
+            Request::Discover { .. } | Request::Pac { .. } | Request::MultiPac { .. }
+        ) {
+            (1000, 10000)
+        } else {
+            (64, 128)
+        };
+        if !(1..=species_max).contains(&species.len()) || reactions.len() > reactions_max {
             return Err("Oversized solver model");
         }
         if serde_json::to_vec(&self.solver)

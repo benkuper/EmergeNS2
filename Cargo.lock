@@ -15,6 +15,8 @@ dependencies = [
  "engine",
  "model",
  "nalgebra",
+ "num-rational",
+ "num-traits",
  "serde_json",
 ]
 

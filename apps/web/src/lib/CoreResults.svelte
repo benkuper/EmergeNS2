@@ -1,16 +1,11 @@
 <script lang="ts">
+  import { rememberDisclosure } from './workbench-ui.svelte'
   import type { RunSpec } from '@core/contracts/types'
   import { evidenceLabel, reading } from './result-format'
   import TracePlot from './TracePlot.svelte'
+  import ValueTable from './ValueTable.svelte'
   import type { PacSupport } from './z3'
-
-  type Core = PacSupport & {
-    flows: number[]
-    margin: number
-    cacStatus: string
-    kinetic?: { point: number[]; flows: number[]; margin: number } | null
-    activity?: [number, number][]
-  }
+  import type { CoreEvidence } from './study-result'
   let {
     evidence,
     species,
@@ -19,17 +14,23 @@
     nativeSolvers,
     disabled,
     submitSolver,
+    solverCheck,
     exportSolver,
     showGridInput,
     gridDenominator = $bindable(1),
   }: {
-    evidence: { cores: Core[]; tested: number }
+    evidence: CoreEvidence
     species: RunSpec['model']['species']
     canRestart: boolean
     restart: (point: number[]) => void
     nativeSolvers: string[]
     disabled: boolean
     submitSolver: (kind: 'pac' | 'cac', core: PacSupport) => void
+    solverCheck?: {
+      core: PacSupport
+      kind: 'pac' | 'cac'
+      evidence: { status?: string; witness?: Record<string, number | string> }
+    }
     exportSolver: (kind: string, cores: PacSupport[]) => void
     showGridInput: boolean
     gridDenominator: number
@@ -38,16 +39,7 @@
   const core = $derived(evidence.cores[selected])
 </script>
 
-<dl class="data-metrics">
-  <div>
-    <dt>Cores found</dt>
-    <dd>{evidence.cores.length}</dd>
-  </div>
-  <div>
-    <dt>Flow vectors tested</dt>
-    <dd>{evidence.tested.toLocaleString()}</dd>
-  </div>
-</dl>
+{#if evidence.truncated}<p role="status">The core search reached its limit. Results are partial.</p>{/if}
 {#if core}
   <div class="data-toolbar">
     <label class="data-field">
@@ -71,14 +63,14 @@
     <table aria-label="Core reaction flows">
       <thead>
         <tr
-          ><th scope="col">Reaction</th><th scope="col" class="numeric">Integer flow</th>
+          ><th scope="col">Reaction</th><th scope="col" class="numeric">PAC flux</th>
           {#if core.kinetic}<th scope="col" class="numeric">Kinetic flow</th>{/if}
         </tr>
       </thead>
       <tbody>
         {#each core.reactions as id, i}
           <tr
-            ><th scope="row">{id}</th><td class="numeric">{reading(core.flows[i])}</td>
+            ><th scope="row">{id}</th><td class="numeric">{core.exactFlows?.[i] ?? reading(core.flows[i])}</td>
             {#if core.kinetic}<td class="numeric">{reading(core.kinetic.flows[i])}</td>{/if}
           </tr>
         {/each}
@@ -88,7 +80,7 @@
   <dl class="data-metrics">
     <div>
       <dt>Flow margin</dt>
-      <dd>{reading(core.margin)}</dd>
+      <dd>{core.exactMargin ?? reading(core.margin)}</dd>
     </div>
     {#if core.kinetic}<div>
         <dt>Kinetic margin</dt>
@@ -96,7 +88,7 @@
       </div>{/if}
   </dl>
   {#if core.kinetic}
-    <details class="data-disclosure">
+    <details class="data-disclosure" {@attach rememberDisclosure('core-witness')}>
       <summary>Witness concentrations</summary>
       <div class="data-disclosure-body">
         <div class="data-table" data-scroll>
@@ -139,7 +131,20 @@
         >{/if}
     </div>
   {/if}
-  <details class="data-disclosure">
+  {#if solverCheck?.core === core}
+    <p role="status">
+      {solverCheck.kind.toUpperCase()} check · {evidenceLabel(solverCheck.evidence.status)}
+    </p>
+    {#if solverCheck.evidence.witness && !Array.isArray(solverCheck.evidence.witness)}
+      <ValueTable
+        label="Verified fluxes"
+        rowLabel="Reaction"
+        valueLabel="Flux"
+        rows={Object.entries(solverCheck.evidence.witness)}
+      />
+    {/if}
+  {/if}
+  <details class="data-disclosure" {@attach rememberDisclosure('core-solver-exports')}>
     <summary>Solver exports</summary>
     <div class="data-disclosure-body">
       {#if showGridInput}
@@ -156,7 +161,7 @@
       <div class="data-actions">
         <button onclick={() => exportSolver('pac', [core])}>Export PAC request</button>
         <button onclick={() => exportSolver('cac', [core])}>Export CAC request</button>
-        {#if evidence.cores.length > 1 && evidence.cores.length <= 16}
+        {#if evidence.cores.length > 1}
           <button onclick={() => exportSolver('multi-pac', evidence.cores)}
             >Export joint Z3 request</button
           >
@@ -165,5 +170,5 @@
     </div>
   </details>
 {:else}
-  <p class="data-muted">No core was found within the search bounds.</p>
+  <p class="data-muted">{evidence.complete ? 'No PAC exists in this model.' : 'The study found no verified cores.'}</p>
 {/if}

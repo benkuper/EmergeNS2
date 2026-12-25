@@ -1,0 +1,53 @@
+name: Release macOS
+run-name: Release macOS for ${{ github.ref_name }}
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.release.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check that the release is ready for macOS
+        id: release
+        run: bash scripts/publish-release.sh prepare-macos
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  desktop:
+    needs: prepare
+    if: needs.prepare.outputs.needed == 'true'
+    uses: ./.github/workflows/package-desktop.yml
+    with:
+      platform: macos-universal
+    secrets: inherit
+
+  attach:
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-macos-universal
+          path: downloads
+      - name: Add the verified macOS downloads to the release
+        working-directory: downloads
+        run: bash ../scripts/publish-release.sh publish-macos
+        env:
+          GH_TOKEN: ${{ github.token }}

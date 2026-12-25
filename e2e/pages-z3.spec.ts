@@ -8,6 +8,23 @@ const file = (name: string, spec: RunSpec) => ({
   buffer: Buffer.from(JSON.stringify(spec)),
 })
 
+test('PAC discovery falls back to the exact browser search when Z3 cannot load', async ({ page }) => {
+  test.skip(process.env.E2E_PAGES_Z3 !== '1', 'Requires a preview packaged with --z3')
+  let blocked = 0
+  await page.context().route('**/solvers/*/z3.mjs', (route) => {
+    blocked += 1
+    return route.abort()
+  })
+  const { spec }: { spec: RunSpec } = JSON.parse(readFileSync('fixtures/discover-request.json', 'utf8'))
+  await page.goto('./workbench/')
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.locator('input[accept*=".emergens"]').setInputFiles(file('fallback-pac.json', spec))
+  await page.getByRole('button', { name: 'PAC', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'PAC results' })).toContainText('1 PAC found.')
+  await expect(page.getByRole('list', { name: 'Feature availability' })).toContainText('Exact search')
+  expect(blocked).toBe(1)
+})
+
 test('Pages runs bounded PAC verification locally without downloading Z3 at startup', async ({
   page,
 }) => {
@@ -21,7 +38,7 @@ test('Pages runs bounded PAC verification locally without downloading Z3 at star
   page.context().on('request', (request) => requests.push(new URL(request.url()).pathname))
   await page.goto('./workbench/')
   await expect(page.getByText('Saved locally')).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Feature availability' })).toContainText('Local Z3')
+  await expect(page.getByRole('list', { name: 'Feature availability' })).toContainText('Z3 optimized')
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
   await page.locator('input[accept*=".emergens"]').setInputFiles(file('two-step-pac.json', spec))
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
@@ -134,11 +151,16 @@ test('Pages finishes a local escape ensemble larger than one Wasm request', asyn
   await page.getByLabel('Trials').fill('130')
   await page.getByRole('button', { name: /^Analyze(?: locally)?$/ }).click()
   await expect(page.getByRole('table', { name: 'Escape-time histogram' })).toBeVisible()
-  const downloaded = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download evidence', exact: true }).click()
-  const evidence = JSON.parse(readFileSync((await (await downloaded).path())!, 'utf8')).evidence
-  expect(evidence.trials).toHaveLength(130)
-  expect(evidence.censored).toBe(130)
+  await page.getByText('Trial results', { exact: true }).click()
+  const trials = page.getByRole('table', { name: 'Escape trial results' })
+  await expect(trials.getByText('Censored', { exact: true })).toHaveCount(130)
+  await expect(page.getByRole('button', { name: 'Download evidence', exact: true })).toHaveCount(0)
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.reload()
+  await page.getByRole('tab', { name: 'Studies', exact: true }).click()
+  await expect(page.getByLabel('Analysis method')).toHaveValue('escape')
+  await expect(page.getByLabel('Trials')).toHaveValue('130')
+  await expect(trials.getByText('Censored', { exact: true })).toHaveCount(130)
 })
 
 test('cancelling an escape ensemble retains its completed batch counts', async ({ page }) => {

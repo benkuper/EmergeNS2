@@ -9,19 +9,18 @@ import 'dockview/dist/styles/dockview.css'
 import { openPopover } from './popover'
 
 export const panelTitles = {
-  network: 'Species',
+  network: 'Entities',
   reactions: 'Reactions',
   runs: 'Runs',
   model: 'Model',
   results: 'Results',
-  racs: 'RACs',
   studies: 'Studies',
   extensions: 'Extensions',
   inspector: 'Inspector',
   simulation: 'Simulation',
 }
 export type Panel = keyof typeof panelTitles
-const editors: Panel[] = ['model', 'results', 'racs', 'studies', 'extensions']
+const editors: Panel[] = ['model', 'results', 'studies', 'extensions']
 
 export function createWorkspace(
   host: HTMLElement,
@@ -40,6 +39,7 @@ export function createWorkspace(
     noPanelsOverlay: 'emptyGroup',
     createRightHeaderActionComponent: (group) => panelPicker(group),
     createComponent: ({ name }) => {
+      if (name === 'racs') return { element: document.createElement('div'), init() {} }
       if (!Object.hasOwn(panelTitles, name)) throw Error('Unknown workbench panel')
       const element = document.createElement('div')
       element.className = 'panel-content'
@@ -67,7 +67,7 @@ export function createWorkspace(
     },
   })
 
-  const storageKey = (version: 1 | 2 | 3 = 3) =>
+  const storageKey = (version: 1 | 2 | 3 | 4 = 4) =>
     'emergens-workspace-v' + version + '-' + (narrow.matches ? 'compact' : 'wide')
   const panel = (id: Panel) => dock.getPanel(id)
   const mainPanel = () => editors.map(panel).find((item) => item?.group.api.location.type === 'grid')
@@ -86,18 +86,24 @@ export function createWorkspace(
 
   function add(id: Panel, inactive = false, group?: DockviewGroupPanel) {
     const main = mainPanel()
-    const adjacent = id === 'inspector' ? panel('simulation') : panel('inspector')
-    const manager = id === 'runs' ? (panel('reactions') ?? panel('network')) : panel('network')
+    const network = panel('network')
+    const simulation = panel('simulation')
+    const runs = panel('runs')
     const compact = narrow.matches
+    const runSettings = id === 'simulation' || id === 'runs'
+    const runTab = id === 'runs' ? simulation : id === 'simulation' ? runs : undefined
+    const tabGroup = group ?? (compact ? undefined : runTab?.group)
+    const adjacent = id === 'inspector' ? (simulation ?? runs) : panel('inspector')
+    const right = id === 'inspector' || runSettings
     const anchor = main ?? dock.activePanel
     const position =
       compact && anchor
         ? { referencePanel: anchor, direction: 'within' as const }
         : id === 'network'
           ? { referencePanel: main, direction: 'left' as const }
-          : (id === 'runs' || id === 'reactions') && manager
-            ? { referencePanel: manager, direction: 'below' as const }
-            : id === 'inspector' || id === 'simulation'
+          : id === 'reactions' && network
+            ? { referencePanel: network, direction: 'below' as const }
+            : right
               ? adjacent
                 ? {
                     referencePanel: adjacent,
@@ -112,22 +118,16 @@ export function createWorkspace(
       id,
       component: id,
       title: panelTitles[id],
-      position: group ? { referenceGroup: group, direction: 'within' } : position,
+      position: tabGroup ? { referenceGroup: tabGroup, direction: 'within' } : position,
       inactive,
-      initialWidth: group
-        ? undefined
-        : id === 'network'
-          ? 286
-          : id === 'inspector' || id === 'simulation'
-            ? 270
-            : undefined,
+      initialWidth: tabGroup ? undefined : id === 'network' ? 286 : right ? 270 : undefined,
       initialHeight:
-        group || compact
+        tabGroup || compact
           ? undefined
-          : id === 'simulation'
+          : runSettings
             ? Math.round(host.clientHeight * 0.47)
-            : id === 'reactions' || id === 'runs'
-              ? Math.round(host.clientHeight * 0.25)
+            : id === 'reactions'
+              ? Math.round(host.clientHeight * 0.35)
               : undefined,
       minimumWidth: compact ? 130 : 175,
       minimumHeight: 125,
@@ -137,24 +137,30 @@ export function createWorkspace(
   function restore(reset = false) {
     loading = true
     dock.clear()
-    dock.layout(host.clientWidth, host.clientHeight)
     let restored = false
     try {
       const stored = reset ? null : localStorage.getItem(key)
+      const recent = !stored && !reset ? localStorage.getItem(storageKey(3)) : null
       const previous =
-        !stored && !reset
+        !stored && !recent && !reset
           ? (localStorage.getItem(storageKey(2)) ?? localStorage.getItem(storageKey(1)))
           : null
-      const layout = stored ?? previous
+      const layout = stored ?? recent ?? previous
       if (layout) {
         dock.fromJSON(JSON.parse(layout) as SerializedDockview)
+        const obsolete = dock.getPanel('racs')
+        if (obsolete) {
+          const wasActive = dock.activePanel === obsolete
+          const results = panel('results') ?? add('results', !wasActive, obsolete.group)
+          dock.removePanel(obsolete)
+          if (wasActive) results.api.setActive()
+        }
+        const entities = panel('network')
+        entities?.api.setTitle(panelTitles.network)
         if (previous) {
-          const species = panel('network')
-          species?.api.setTitle(panelTitles.network)
-          const shared = species && species.group.panels.length > 1 ? species.group : undefined
+          const shared = entities && entities.group.panels.length > 1 ? entities.group : undefined
           if (!panel('reactions')) add('reactions', true, shared)
           if (!panel('runs')) add('runs', true, shared)
-          if (!panel('racs')) add('racs', true)
         }
         restored = true
       }
@@ -162,15 +168,13 @@ export function createWorkspace(
       dock.clear()
     }
     if (!restored) {
-      for (const id of [
-        ...editors,
-        'network',
-        'reactions',
-        'runs',
-        'inspector',
-        'simulation',
-      ] as Panel[])
-        add(id, id !== 'model')
+      for (const id of editors) add(id, id !== 'model')
+      add('network', true)
+      add('reactions', true)
+      if (narrow.matches) add('runs', true)
+      add('inspector', true)
+      add('simulation', true)
+      if (!narrow.matches) add('runs', true)
       panel('model')?.api.setActive()
     }
     loading = false

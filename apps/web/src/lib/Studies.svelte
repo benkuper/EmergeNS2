@@ -5,10 +5,14 @@
   import EulerSweep from './EulerSweep.svelte'
   import PanelViews from './PanelViews.svelte'
   import Research from './Research.svelte'
+  import type { StudyResult } from './study-result'
+  import { editorPreference } from './workbench-ui.svelte'
   let {
     spec,
     lab,
     findLab,
+    result,
+    saveResult,
     restart,
     submit,
     fail,
@@ -16,6 +20,8 @@
     spec: RunSpec
     lab: LabCapabilities | null
     findLab: () => Promise<LabCapabilities | null>
+    result?: StudyResult
+    saveResult: (result: StudyResult) => void
     restart: (values: number[]) => void
     submit: (inputs: RunSpec[]) => void
     fail: (e: unknown) => void
@@ -24,6 +30,7 @@
     volumes = $state([1, 1, 1, 1]),
     k = $state(0.2)
   let initials = $state([1, 5, 10])
+  const studyView = editorPreference<string>('study-view', 'analysis')
   function spatial() {
     try {
       submit([grid(spec, volumes, levels, k, 2)])
@@ -45,6 +52,7 @@
 
 <PanelViews
   label="Study views"
+  bind:selected={studyView.value}
   views={[
     { id: 'analysis', label: 'Analysis', content: analysis },
     { id: 'initial-conditions', label: 'Initial conditions', content: initialConditions },
@@ -53,7 +61,7 @@
 />
 
 {#snippet analysis()}
-  <Research {spec} {lab} {findLab} {restart} />
+  <Research {spec} {lab} {findLab} {restart} {result} {saveResult} />
 {/snippet}
 
 {#snippet initialConditions()}

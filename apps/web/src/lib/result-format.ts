@@ -9,7 +9,9 @@ export function residual(value: number | null | undefined) {
 export function evidenceLabel(status: string | undefined) {
   switch (status) {
     case 'witnessFound':
-      return 'Witness found'
+      return 'Verified'
+    case 'noPac':
+      return 'No PAC exists in this model'
     case 'provenUnsatUnderBounds':
       return 'No witness within bounds'
     case 'noWitnessWithinBudget':

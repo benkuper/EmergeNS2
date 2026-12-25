@@ -126,6 +126,26 @@ export class Journal {
 export function projection(m: Model) {
   return { revision: m.revision, species: m.species.map(({ id, initial }) => ({ id, initial })) }
 }
+export function omitModelItems(model: Model, omitted: ReadonlySet<string>): Model {
+  if (!omitted.size) return model
+  const positions = new Map<number, number>()
+  const species = model.species.filter(({ id }, index) => {
+    if (omitted.has(id)) return false
+    positions.set(index, positions.size)
+    return true
+  })
+  const reactions = model.reactions.filter(
+    ({ id, left, right }) =>
+      !omitted.has(id) && !left.some((id) => omitted.has(id)) && !right.some((id) => omitted.has(id)),
+  )
+  const pulses = model.pulses.filter(({ speciesId }) => !omitted.has(speciesId))
+  const exchanges = model.exchanges?.flatMap((exchange) => {
+    const a = positions.get(exchange.a)
+    const b = positions.get(exchange.b)
+    return a === undefined || b === undefined ? [] : [{ ...exchange, a, b }]
+  })
+  return { ...model, species, reactions, pulses, ...(exchanges && { exchanges }) }
+}
 export function estimate(s: RunSpec) {
   const steps = Math.ceil(s.duration / s.step),
     samples = 1 + Math.ceil(steps / s.every)

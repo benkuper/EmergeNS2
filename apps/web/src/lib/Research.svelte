@@ -1,58 +1,81 @@
 <script lang="ts">
-  import { Download, Play, Square } from '@lucide/svelte'
+  import { rememberDisclosure } from './workbench-ui.svelte'
+  import { Play, Square } from '@lucide/svelte'
   import type { RunSpec } from '@core/contracts/types'
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { download } from './tools'
   import type { PacSupport } from './z3'
   import { escapeAnalysisLimitSeconds, maxEscapeTrials, type EscapeProgress } from './escape-ensemble'
   import { localAnalysisLimitSeconds, supportsNativeAnalysis, type LabCapabilities } from './provider'
-  import ResearchJobs from './ResearchJobs.svelte'
+  import { submitResearchJob } from './research-jobs'
+  import { mergeSteadyRoots, polynomialRoots, type SteadyRoot } from './steady-results'
   import SteadyResults from './SteadyResults.svelte'
   import CoreResults from './CoreResults.svelte'
   import EscapeHistogram from './EscapeHistogram.svelte'
   import TracePlot from './TracePlot.svelte'
   import { evidenceLabel, reading, residual } from './result-format'
   import LocalZ3 from './LocalZ3.svelte'
+  import type {
+    NativeEvidence,
+    StudyKind,
+    StudyReport,
+    StudyRequest,
+    StudyResult,
+  } from './study-result'
+
   let {
     spec,
     restart,
     lab = null,
     findLab,
+    result,
+    saveResult,
   }: {
     spec: RunSpec
     restart: (values: number[]) => void
     lab?: LabCapabilities | null
     findLab: () => Promise<LabCapabilities | null>
+    result?: StudyResult
+    saveResult: (result: StudyResult) => void
   } = $props()
-  let jobs = $state.raw<ResearchJobs>()
+  const restored = untrack(() => result)
+  const escape = restored?.request.kind === 'escape' ? restored.request : undefined
+  const path = restored?.request.kind === 'path' ? restored.request : undefined
+  const endpoint = path?.endpoint
+  const kind: StudyKind = restored?.request.kind ?? 'steady'
   let request = $state({
-    kind: 'steady',
-    level: 1,
-    trials: 10,
-    endpoint: 1,
-    intervals: 32,
-    bend: 0,
-    speciesId: '',
-    direction: 'atMost',
-    bins: 10,
+    kind,
+    level: escape?.level ?? 1,
+    trials: escape?.trials ?? 10,
+    endpoint: typeof endpoint === 'number' ? endpoint : 1,
+    intervals: path?.intervals ?? 32,
+    bend: path?.bend ?? 0,
+    speciesId: escape?.speciesId ?? '',
+    direction: escape?.direction ?? 'atMost',
+    bins: escape?.bins ?? 10,
   })
-  let endpointLevels = $state<Record<string, number | undefined>>({})
+  let endpointLevels = $state<Record<string, number>>(
+    Array.isArray(endpoint)
+      ? Object.fromEntries(
+          restored?.report?.spec.model.species.map(({ id }, i) => [id, endpoint[i]]) ?? [],
+        )
+      : {},
+  )
   let pathSeries = $state(0)
   let gridDenominator = $state(1)
   const z3Module: string | undefined = import.meta.env.VITE_LOCAL_Z3_MODULE
   let escapeProgress = $state.raw<EscapeProgress>()
-  function currentRequest() {
+  function endpointLevel(species: RunSpec['model']['species'][number]) {
+    return !species.fixed && Object.hasOwn(endpointLevels, species.id)
+      ? endpointLevels[species.id]
+      : species.initial
+  }
+  function currentRequest(): StudyRequest {
     if (request.kind === 'path') {
       const endpoint =
         spec.model.species.length === 1
           ? request.endpoint
-          : spec.model.species.map((s) =>
-              s.fixed
-                ? s.initial
-                : Object.hasOwn(endpointLevels, s.id)
-                  ? endpointLevels[s.id]
-                  : s.initial,
-            )
+          : spec.model.species.map(endpointLevel)
       return { kind: 'path', endpoint, intervals: request.intervals, bend: request.bend }
     }
     if (request.kind === 'escape') {
@@ -73,30 +96,33 @@
     labActive = $state(false),
     activity = $state(''),
     error = $state(''),
-    report = $state.raw<any>()
-  let evidence = $derived(report?.evidence)
+    searchingStudy = $state(false)
+  const report = $derived(searchingStudy ? undefined : result?.report)
+  const nativeDiscovery = $derived(searchingStudy ? undefined : result?.nativeDiscovery)
+  let solverCheck = $state.raw<{ core: PacSupport; kind: 'pac' | 'cac'; evidence: NativeEvidence }>()
+  const evidence = $derived(report?.evidence)
+  const coreEvidence = $derived(evidence && 'cores' in evidence ? evidence : undefined)
   const resultTitle = $derived(
-    evidence?.roots
+    evidence && 'roots' in evidence
       ? 'Steady-state results'
-      : evidence?.cores
+      : coreEvidence
         ? 'Core discovery'
-        : evidence?.trials
+        : evidence && 'trials' in evidence
           ? 'Escape ensemble'
           : 'Path result',
   )
-  let submittedModel = $state('')
-  const canRestart = $derived(submittedModel === JSON.stringify(spec.model))
+  const canRestart = $derived(result?.submittedModel === JSON.stringify(spec.model))
   onDestroy(() => analysis?.abort())
 
   function analyzeLocally(
     input: RunSpec,
-    recipe: ReturnType<typeof currentRequest>,
+    recipe: StudyRequest,
     signal: AbortSignal,
   ) {
     const worker = new Worker(new URL('./research.worker.ts', import.meta.url), { type: 'module' })
     let timer: ReturnType<typeof setTimeout>
     let abort: () => void
-    return new Promise((resolve, reject) => {
+    return new Promise<StudyReport>((resolve, reject) => {
       abort = () => reject(signal.reason)
       signal.addEventListener('abort', abort, { once: true })
       signal.throwIfAborted()
@@ -106,7 +132,7 @@
         else resolve(data.out)
       }
       worker.onerror = () => reject(Error('Analysis unavailable'))
-      timer = setTimeout(
+      if (recipe.kind !== 'cores') timer = setTimeout(
         () => reject(Error('Time budget reached. Inconclusive.')),
         (recipe.kind === 'escape' ? escapeAnalysisLimitSeconds : localAnalysisLimitSeconds) * 1000,
       )
@@ -126,30 +152,40 @@
     const { signal } = active
     const input = spec
     const recipe = currentRequest()
-    submittedModel = JSON.stringify(input.model)
+    const submittedModel = JSON.stringify(input.model)
+    const publish = saveResult
     error = ''
-    report = undefined
+    searchingStudy = true
+    solverCheck = undefined
     pathSeries = 0
     let fallback = false
     let nativeComplete = false
+    let verifiedRoots: SteadyRoot[] = []
+    let discovered: NativeEvidence | undefined
     try {
       activity = 'Choosing analysis tools…'
       const available = lab ?? (await findLab())
       signal.throwIfAborted()
       if (available) {
-        await tick()
         const native =
           recipe.kind === 'steady' ? 'polynomial' : recipe.kind === 'cores' ? 'discover' : ''
         if (native && supportsNativeAnalysis(input, available, native)) {
           labActive = true
           activity = native === 'polynomial' ? 'Searching with msolve…' : 'Searching with Z3…'
           try {
-            const result = await jobs?.submitJob(
+            const result = await submitResearchJob<{ evidence: NativeEvidence }>(
+              available.apiBase,
               { solver: solverPayload(native, input) },
               AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
             )
-            const status = result?.evidence.status
-            nativeComplete = status === 'witnessFound' || status === 'provenUnsatUnderBounds'
+            const status = result.evidence.status
+            if (native === 'polynomial') {
+              verifiedRoots = polynomialRoots(input.model.species, result.evidence)
+              nativeComplete = verifiedRoots.length > 0 || status === 'provenUnsatUnderBounds'
+            } else {
+              nativeComplete = status === 'witnessFound' || status === 'provenUnsatUnderBounds'
+              if (nativeComplete) discovered = result.evidence
+            }
             fallback = !nativeComplete
           } catch {
             fallback = true
@@ -160,19 +196,21 @@
           labActive = true
           activity = 'Analyzing on the lab…'
           try {
-            const result = await jobs?.submitJob(
+            const report = await submitResearchJob<StudyReport>(
+              available.apiBase,
               { spec: input, request: recipe },
               AbortSignal.any([signal, AbortSignal.timeout(150_000)]),
+              recipe.kind === 'escape'
+                ? (partial) => (escapeProgress = { ...partial, horizon: input.duration })
+                : undefined,
             )
             signal.throwIfAborted()
-            if (result) {
-              report = result
-              activity = fallback
-                ? 'Lab study completed after the native solver search.'
-                : 'Lab study completed.'
-              return
-            }
-            fallback = true
+            publish({ request: recipe, submittedModel, report })
+            escapeProgress = undefined
+            activity = fallback
+              ? 'Lab study completed after the native solver search.'
+              : 'Lab study completed.'
+            return
           } catch {
             fallback = true
           }
@@ -185,28 +223,46 @@
         : fallback
           ? 'Using this device after the lab could not complete the analysis…'
           : 'Analyzing on this device…'
-      report = await analyzeLocally(input, recipe, signal)
+      const local = await analyzeLocally(input, recipe, signal)
+      signal.throwIfAborted()
+      if (verifiedRoots.length && 'roots' in local.evidence) {
+        local.evidence.roots = mergeSteadyRoots(local.evidence.roots, verifiedRoots)
+        local.evidence.status = 'witnessFound'
+      }
+      publish({ request: recipe, submittedModel, report: local, nativeDiscovery: discovered })
+      escapeProgress = undefined
       activity = nativeComplete
         ? 'Native solver and numerical results are ready.'
         : fallback
           ? 'Completed on this device after the lab could not complete the analysis.'
           : 'Completed on this device.'
     } catch (reason) {
+      if (!signal.aborted) {
+        if (verifiedRoots.length) {
+          publish({
+            request: recipe,
+            submittedModel,
+            report: { spec: input, evidence: { roots: verifiedRoots, status: 'witnessFound' } },
+          })
+        } else if (discovered) {
+          publish({ request: recipe, submittedModel, nativeDiscovery: discovered })
+        }
+        error = reason instanceof Error ? reason.message : String(reason)
+      }
       activity = nativeComplete ? 'Native solver results are ready.' : ''
-      if (!signal.aborted) error = reason instanceof Error ? reason.message : String(reason)
     } finally {
       analysis = undefined
       labActive = false
+      searchingStudy = false
     }
   }
   function solverPayload(kind: string, source: RunSpec, cores?: any[]) {
-    if (kind === 'polynomial') return { kind, spec: source }
+    if (kind === 'polynomial' || kind === 'discover') return { kind, spec: source }
     return {
       kind,
       spec: source,
       supports: cores?.map((c) => ({ species: c.species, reactions: c.reactions })),
-      bound: 10,
-      ...(kind === 'cac' ? { gridDenominator } : {}),
+      ...(kind === 'cac' ? { bound: 10, gridDenominator } : {}),
     }
   }
   function solver(kind: string, cores?: any[]) {
@@ -214,17 +270,23 @@
     download(kind + '-request.json', JSON.stringify(payload, null, 2))
   }
   async function submitSolver(kind: 'pac' | 'cac', core: PacSupport) {
-    if (analysis || !jobs) return
+    if (analysis || !lab || !report) return
     const active = new AbortController()
     analysis = active
     labActive = true
     activity = 'Checking with Z3…'
     error = ''
+    solverCheck = undefined
     try {
-      await jobs.submitJob({ solver: solverPayload(kind, report.spec, [core]) }, active.signal)
-      activity = active.signal.aborted ? '' : 'Z3 check completed.'
+      const result = await submitResearchJob<{ evidence: NativeEvidence }>(
+        lab.apiBase,
+        { solver: solverPayload(kind, report.spec, [core]) },
+        active.signal,
+      )
+      solverCheck = { core, kind, evidence: result.evidence }
+      activity = 'Z3 check completed.'
     } catch (reason) {
-      error = reason instanceof Error ? reason.message : String(reason)
+      if (!active.signal.aborted) error = reason instanceof Error ? reason.message : String(reason)
       activity = ''
     } finally {
       analysis = undefined
@@ -307,11 +369,7 @@
                       min="0"
                       step="any"
                       disabled={species.fixed}
-                      value={species.fixed
-                        ? species.initial
-                        : Object.hasOwn(endpointLevels, species.id)
-                          ? endpointLevels[species.id]
-                          : species.initial}
+                      value={endpointLevel(species)}
                       oninput={(e) => (endpointLevels[species.id] = e.currentTarget.valueAsNumber)}
                       aria-label={'Endpoint concentration for ' + species.id}
                     />
@@ -341,8 +399,8 @@
       </div>
     {:else if request.kind === 'cores'}
       <p class="data-muted">
-        The numerical search covers up to 8 species and reactions, supports up to 4 × 4, and absolute
-        integer flows 1–4.
+        The numerical search covers models with up to 32 species and 128 reactions. Each core
+        can include up to 5 species and 5 reactions, with integer flux magnitudes up to 12.
       </p>
     {:else}
       <p class="data-muted">
@@ -353,7 +411,7 @@
     {#if activity}<p role="status" class="data-feedback">{activity}</p>{/if}
     {#if error}<p role="alert" class="data-feedback">{error}</p>{/if}
   </section>
-  {#if request.kind === 'escape' && escapeProgress && !evidence?.trials}
+  {#if request.kind === 'escape' && escapeProgress}
     <section class="data-card" role="status" aria-label="Escape ensemble progress">
       <h2>{analysis ? 'Escape ensemble in progress' : 'Partial escape results'}</h2>
       <dl class="data-metrics">
@@ -374,40 +432,44 @@
       <EscapeHistogram counts={escapeProgress.histogram} duration={escapeProgress.horizon} />
     </section>
   {/if}
-  {#if evidence}
+  {#if report && evidence}
     <section class="data-card" aria-label={resultTitle}>
       <header class="data-toolbar">
         <div>
           <h2>{resultTitle}</h2>
-          <p class="data-muted">Model revision {report.spec.model.revision}</p>
+          <p class="data-muted">
+            Model revision {report.spec.model.revision}{#if !canRestart} · Earlier model snapshot{/if}
+          </p>
         </div>
         <div class="data-actions">
           <span
             class="data-status"
-            data-tone={evidence.status === 'witnessFound' || evidence.converged ? 'positive' : undefined}
+            data-tone={evidence.status === 'witnessFound' ||
+            ('path' in evidence && evidence.converged) ? 'positive' : undefined}
           >
-            {evidence.path
-              ? evidence.converged
-                ? 'Converged'
-                : 'Unresolved'
-              : evidenceLabel(evidence.status)}
+            {#if 'roots' in evidence}
+              {evidence.roots.length} {evidence.roots.length === 1 ? 'root' : 'roots'} found
+            {:else if 'cores' in evidence && evidence.status === 'witnessFound'}
+              {evidence.cores.length} {evidence.cores.length === 1 ? 'core' : 'cores'} found
+            {:else if 'path' in evidence}
+              {evidence.converged ? 'Converged' : 'Unresolved'}
+            {:else}
+              {evidenceLabel(evidence.status)}
+            {/if}
           </span>
-          <button onclick={() => download('evidence.json', JSON.stringify(report, null, 2))}
-            ><Download />Download evidence</button
-          >
         </div>
       </header>
-      {#if evidence.roots}
+      {#if 'roots' in evidence}
         <SteadyResults {evidence} species={report.spec.model.species} {canRestart} {restart} />
         {#if report.spec.model.species.filter((item: RunSpec['model']['species'][number]) => !item.fixed).length === 1}
-          <details class="data-disclosure">
+          <details class="data-disclosure" {@attach rememberDisclosure('steady-state-solver-exports')}>
             <summary>Solver exports</summary>
             <div class="data-disclosure-body">
               <button onclick={() => solver('polynomial')}>Export msolve request</button>
             </div>
           </details>
         {/if}
-      {:else if evidence.cores}
+      {:else if 'cores' in evidence}
         <CoreResults
           {evidence}
           species={report.spec.model.species}
@@ -416,11 +478,13 @@
           nativeSolvers={lab?.nativeSolvers ?? []}
           disabled={!!analysis}
           {submitSolver}
+          {solverCheck}
           exportSolver={solver}
           showGridInput={!z3Module || request.kind !== 'cores'}
           bind:gridDenominator
         />
-      {:else if evidence.trials}
+        {#if nativeDiscovery}{@render discovery(nativeDiscovery)}{/if}
+      {:else if 'trials' in evidence}
         <dl class="data-metrics">
           <div>
             <dt>Trials</dt>
@@ -439,12 +503,9 @@
           counts={evidence.histogram}
           duration={evidence.horizon ?? report.spec.duration}
         />
-        <details class="data-disclosure">
+        <details class="data-disclosure" {@attach rememberDisclosure('escape-trials')}>
           <summary>Trial results</summary>
           <div class="data-disclosure-body">
-            {#if evidence.trials.length > 100}<p class="data-muted">
-                First 100 trials. Download evidence for the full set.
-              </p>{/if}
             <div class="data-table" data-scroll>
               <table aria-label="Escape trial results">
                 <thead
@@ -452,7 +513,7 @@
                   ></thead
                 >
                 <tbody>
-                  {#each evidence.trials.slice(0, 100) as trial}
+                  {#each evidence.trials as trial}
                     <tr
                       ><th scope="row">{trial.seed}</th><td class="numeric"
                         >{trial.time == null ? 'Censored' : reading(trial.time)}</td
@@ -464,7 +525,7 @@
             </div>
           </div>
         </details>
-      {:else if evidence.path}
+      {:else if 'path' in evidence}
         <dl class="data-metrics">
           <div>
             <dt>Residual</dt>
@@ -496,10 +557,8 @@
         <figure aria-label="Candidate path">
           <TracePlot
             data={[
-              evidence.path.map((_: unknown, i: number) => i / Math.max(1, evidence.path.length - 1)),
-              evidence.variables
-                ? evidence.path.map((point: number[]) => point[pathSeries])
-                : evidence.path,
+              evidence.path.map((_, i) => i / Math.max(1, evidence.path.length - 1)),
+              evidence.path.map((point) => (Array.isArray(point) ? point[pathSeries] : point)),
             ]}
             series={[
               {
@@ -514,16 +573,47 @@
         </figure>
       {/if}
     </section>
+  {:else if nativeDiscovery}
+    <section class="data-card" aria-label="Core discovery">
+      {@render discovery(nativeDiscovery)}
+    </section>
   {/if}
   {#if request.kind === 'cores' && z3Module}
     <LocalZ3
       module={z3Module}
       {spec}
-      candidateSpec={evidence?.cores ? report.spec : undefined}
-      candidates={evidence?.cores ?? []}
+      candidateSpec={coreEvidence ? report?.spec : undefined}
+      candidates={coreEvidence?.cores ?? []}
       bind:gridDenominator
       disabled={!!analysis}
     />
   {/if}
-  {#if lab}<ResearchJobs {lab} bind:this={jobs} />{/if}
 </div>
+
+{#snippet discovery(result: NativeEvidence)}
+  <details class="data-disclosure" {@attach rememberDisclosure('research-discovered-cores')}>
+    <summary>Z3 discovery · {result.cores?.length ?? 0} cores found</summary>
+    <div class="data-disclosure-body">
+      {#if result.cores?.length}
+        <div class="data-table" data-scroll>
+          <table aria-label="Cores found by the lab">
+            <thead>
+              <tr><th scope="col">Species</th><th scope="col">Reactions</th><th scope="col" class="numeric">Minimum production</th></tr>
+            </thead>
+            <tbody>
+              {#each result.cores as core}
+                <tr>
+                  <th scope="row">{core.species.join(' + ')}</th>
+                  <td>{core.reactions.join(', ')}</td>
+                  <td class="numeric">{reading(core.minimumProduction)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {:else}
+        <p class="data-muted">{evidenceLabel(result.status)}</p>
+      {/if}
+    </div>
+  </details>
+{/snippet}

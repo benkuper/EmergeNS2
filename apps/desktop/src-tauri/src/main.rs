@@ -12,6 +12,44 @@ use tauri::{
 
 const BROWSER_MENU: &str = "open-in-browser";
 
+#[cfg(windows)]
+fn reserve_save_shortcut(webview: tauri::webview::PlatformWebview) {
+    use webview2_com::{
+        AcceleratorKeyPressedEventHandler,
+        Microsoft::Web::WebView2::Win32::ICoreWebView2AcceleratorKeyPressedEventArgs2,
+    };
+    use windows_core::Interface;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyState, VK_CONTROL, VK_MENU, VK_S, VK_SHIFT,
+    };
+
+    let handler = AcceleratorKeyPressedEventHandler::create(Box::new(|_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut key = 0;
+        // Disable Web Capture for this chord so the Workbench receives the keydown.
+        unsafe {
+            args.VirtualKey(&mut key)?;
+            if key == u32::from(VK_S)
+                && GetKeyState(i32::from(VK_CONTROL)) < 0
+                && GetKeyState(i32::from(VK_SHIFT)) < 0
+                && GetKeyState(i32::from(VK_MENU)) >= 0
+                && let Ok(args) = args.cast::<ICoreWebView2AcceleratorKeyPressedEventArgs2>()
+            {
+                args.SetIsBrowserAcceleratorKeyEnabled(false)?;
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    if let Err(error) = unsafe {
+        webview
+            .controller()
+            .add_AcceleratorKeyPressed(&handler, &mut token)
+    } {
+        eprintln!("Could not register the Save JSON shortcut: {error}");
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -54,7 +92,7 @@ fn main() {
 
             let origin = url.origin();
             let browser_url = url.clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
                 .title("EmergeNS2")
                 .inner_size(1400.0, 900.0)
                 .min_inner_size(800.0, 560.0)
@@ -66,6 +104,10 @@ fn main() {
                     }
                 })
                 .build()?;
+            #[cfg(windows)]
+            window.with_webview(reserve_save_shortcut)?;
+            #[cfg(not(windows))]
+            let _ = window;
             println!("EmergeNS2 workbench: {url}");
             Ok(())
         })

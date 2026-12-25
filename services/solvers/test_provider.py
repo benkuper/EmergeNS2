@@ -71,10 +71,18 @@ class SolverTest(TestCase):
         self.assertEqual(out["rejected"], 2)
         with patch("provider.solve", return_value=None):
             self.assertEqual(provider.polynomial(self.spec)["status"], "unknown")
-        for i in range(7):
-            self.add_species(f"X{i}")
-        with self.assertRaisesRegex(ValueError, "eight"):
-            provider.polynomial(self.spec)
+
+    def test_many_dynamic_species(self):
+        variables = ["A"]
+        for i in range(1, 16):
+            name = f"X{i}"
+            self.add_species(name, initial=i)
+            variables.append(name)
+        out = provider.polynomial(self.spec)
+        self.assertEqual(out["status"], "witnessFound")
+        self.assertEqual(out["variables"], variables)
+        self.assertEqual(out["conservationLaws"], 15)
+        self.assertEqual(out["roots"][0]["point"], list(range(16)))
 
     def test_discovery(self):
         self.r.update(right=["A", "A"])
@@ -103,6 +111,16 @@ class SolverTest(TestCase):
         out = provider.discover(self.spec, 3, 4, 4)
         self.assertEqual(out["cores"][0]["witness"], {"r1": 3, "r2": 2})
         self.assertTrue(out["completeUnderBounds"])
+
+        self.model["reactions"][1].update(left=["B"] * 13, right=["A"] * 14)
+        out = provider.main(json.dumps({"spec": self.spec, "kind": "discover"}))
+        self.assertTrue(out["completeUnderBounds"])
+        self.assertGreaterEqual(out["cores"][0]["witness"]["r1"], 27)
+        support = {"species": ["A", "B"], "reactions": ["r1", "r2"]}
+        bounded = provider.z3(self.spec, "pac", [support], 12)
+        self.assertEqual(bounded["status"], "provenUnsatUnderBounds")
+        unbounded = provider.z3(self.spec, "pac", [support])
+        self.assertGreaterEqual(unbounded["witness"]["r1"], 27)
 
     def test_bad_evidence(self):
         for value in (None, "unknown", "sat\\n((v0 1))", "sat\\n((v0 1)(v1 1)) extra"):

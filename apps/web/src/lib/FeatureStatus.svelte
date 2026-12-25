@@ -11,32 +11,43 @@
     type LabCapabilities,
   } from './provider'
 
-  let { spec, lab, safe }: { spec: RunSpec; lab: LabCapabilities | null | undefined; safe: boolean } =
-    $props()
+  let {
+    spec,
+    lab,
+    safe,
+    pacOptimized,
+  }: {
+    spec: RunSpec
+    lab: LabCapabilities | null | undefined
+    safe: boolean
+    pacOptimized: boolean
+  } = $props()
 
   type Status = 'available' | 'limited' | 'unavailable' | 'checking'
-  const studyNames = {
-    steady: 'Steady states',
-    cores: 'Autocatalytic cores',
-    escape: 'Escape ensembles',
-    path: 'NEP paths',
-  }
-  const z3Names = { discover: 'Discovery', pac: 'PAC', cac: 'CAC' }
-  const localRunHelp = `Up to ${localRunLimits.samples.toLocaleString('en-US')} samples and ${localRunLimits.bytes / 1_000_000} MB of output per run.`
-  const spatialHelp = 'A 2 × 2 grid needs a single-patch Euler model without feeds or fixed species.'
-  const localOutputLimited = $derived(exceedsLocalRunLimit(estimate(spec)))
-  const gridSupported = $derived(supportsSpatialGrid(spec))
-  const labMethodSupported = $derived(lab?.methods.includes(spec.method))
-  const labStudies = $derived(supportedNames(studyNames, lab?.studies))
-  const labZ3 = $derived(supportedNames(z3Names, lab?.nativeSolvers))
-  const labMsolve = $derived(lab?.nativeSolvers.includes('polynomial'))
-  const msolveModelSupported = $derived(lab && supportsNativeAnalysis(spec, lab, 'polynomial'))
-
-  function supportedNames(names: Record<string, string>, advertised: string[] | undefined) {
-    return Object.entries(names)
-      .filter(([id]) => advertised?.includes(id))
-      .map(([, name]) => name)
-  }
+  const model = $derived(spec.model)
+  const hasSpecies = $derived(model.species.length > 0)
+  const dynamicCount = $derived(model.species.filter((item) => !item.fixed).length)
+  const hasDynamic = $derived(dynamicCount > 0)
+  const autonomous = $derived(!model.exchanges?.length && !model.pulses.length)
+  const numericalStudies = $derived(
+    autonomous && model.species.length <= 32 && model.reactions.length <= 128,
+  )
+  const pathSupported = $derived(hasDynamic && numericalStudies && dynamicCount <= 8)
+  const overOutput = $derived(exceedsLocalRunLimit(estimate(spec)))
+  const labRun = $derived(lab?.methods.includes(spec.method))
+  const gridSupported = $derived(hasSpecies && supportsSpatialGrid(spec))
+  const labPac = $derived(lab && supportsNativeAnalysis(spec, lab, 'discover'))
+  const polynomial = $derived(lab && supportsNativeAnalysis(spec, lab, 'polynomial'))
+  const kineticGrid = $derived(
+    autonomous &&
+      (pacOptimized ||
+        (lab?.nativeSolvers.includes('cac') &&
+          model.species.length <= 64 &&
+          model.reactions.length <= 128)),
+  )
+  const localRunHelp = `On-device runs support up to ${localRunLimits.samples.toLocaleString('en-US')} samples and ${localRunLimits.bytes / 1_000_000} MB of output. Increase steps per sample to reduce output.`
+  const pacHelp =
+    'Search for inclusion-minimal PACs without preset flux, core size, result, or time limits. You can stop the search and keep verified cores.'
 </script>
 
 {#snippet chip(name: string, status: Status, label: string, detail?: string)}
@@ -45,64 +56,98 @@
   </li>
 {/snippet}
 
-{#snippet capabilityChip(name: string, supported: string[], total: number)}
-  {#if supported.length === total}
-    {@render chip(name, 'available', 'Available', supported.join(', '))}
-  {:else if supported.length}
-    {@render chip(name, 'limited', `${supported.length} of ${total}`, supported.join(', '))}
-  {:else}
-    {@render chip(name, 'unavailable', 'Unavailable')}
-  {/if}
-{/snippet}
-
 <ul class="feature-statuses" role="list" aria-label="Feature availability">
   {@render chip(
-    'Local runs',
-    localOutputLimited ? 'unavailable' : 'available',
-    localOutputLimited ? 'Output limit exceeded' : 'Available',
+    'Simulation',
+    hasSpecies && (!overOutput || labRun) ? 'available' : 'unavailable',
+    !hasSpecies
+      ? 'Add species'
+      : overOutput
+        ? labRun
+          ? 'Run on Lab'
+          : 'Reduce recorded samples'
+        : 'On this device',
     localRunHelp,
   )}
-  {@render chip('Local analysis', 'limited', `${localAnalysisLimitSeconds} s limit · escape ${escapeAnalysisLimitSeconds} s`)}
+  {@render chip(
+    'Background runs',
+    lab === undefined ? 'checking' : labRun && hasSpecies ? 'available' : 'unavailable',
+    lab === undefined
+      ? 'Checking…'
+      : !lab
+        ? 'Connect a Lab'
+        : !hasSpecies
+          ? 'Add species'
+          : !labRun
+            ? 'Method unsupported'
+            : Number.isFinite(lab.retention)
+              ? `${lab.retention} h retention`
+              : 'Available',
+    'Submitted Lab runs can continue after you close the workbench.',
+  )}
   {@render chip(
     'Spatial grid',
     gridSupported ? 'limited' : 'unavailable',
     gridSupported ? '2 × 2 Euler' : 'Model unsupported',
-    spatialHelp,
+    'A 2 × 2 grid needs a single-patch Euler model without feeds or fixed species.',
+  )}
+  {@render chip(
+    'PAC',
+    hasDynamic ? 'available' : 'unavailable',
+    !hasDynamic
+      ? 'Add dynamic species'
+      : pacOptimized
+        ? 'Z3 optimized'
+        : labPac
+          ? 'Exact · Z3 in Studies'
+          : 'Exact search',
+    pacHelp,
+  )}
+  {@render chip(
+    'CAC',
+    !hasDynamic || !autonomous ? 'unavailable' : kineticGrid ? 'available' : 'limited',
+    !hasDynamic
+      ? 'Add dynamic species'
+      : !autonomous
+        ? 'Autonomous model required'
+        : kineticGrid
+          ? 'Grid verification'
+          : 'Numerical search',
+    'Check whether concentrations can drive positive production in a core. Grid verification checks the selected concentration grid.',
+  )}
+  {@render chip(
+    'Steady states',
+    !hasDynamic || !(polynomial || numericalStudies)
+      ? 'unavailable'
+      : polynomial
+        ? 'available'
+        : 'limited',
+    !hasDynamic
+      ? 'Add dynamic species'
+      : polynomial
+        ? 'Polynomial search'
+        : numericalStudies
+          ? 'Numerical search'
+          : 'Model unsupported',
+    `Includes stability analysis. On-device numerical analysis runs for up to ${localAnalysisLimitSeconds} s.`,
+  )}
+  {@render chip(
+    'Escape ensembles',
+    hasDynamic && numericalStudies ? 'limited' : 'unavailable',
+    hasDynamic && numericalStudies ? 'On this device' : 'Model unsupported',
+    `Escape ensembles run for up to ${escapeAnalysisLimitSeconds} s on this device.`,
+  )}
+  {@render chip(
+    'NEP paths',
+    pathSupported ? 'limited' : 'unavailable',
+    pathSupported ? 'On this device' : 'Model unsupported',
+    `Paths support up to eight dynamic species and run for up to ${localAnalysisLimitSeconds} s on this device.`,
   )}
   {@render chip(
     'Extension packages',
     safe ? 'unavailable' : 'limited',
     safe ? 'Disabled in safe mode' : '1 package max',
   )}
-  {#if lab === undefined}
-    {@render chip('Lab', 'checking', 'Checking…')}
-  {:else}
-    {#if lab && labMethodSupported}
-      {@render chip(
-        'Lab runs',
-        Number.isFinite(lab.retention) ? 'limited' : 'available',
-        Number.isFinite(lab.retention) ? `${lab.retention} h retention` : 'Available',
-      )}
-    {:else}
-      {@render chip('Lab runs', 'unavailable', lab ? 'Method unsupported' : 'Unavailable')}
-    {/if}
-    {@render capabilityChip('Lab studies', labStudies, Object.keys(studyNames).length)}
-    {#if import.meta.env.VITE_LOCAL_Z3_MODULE && !lab}
-      {@render chip('Local Z3', 'available', 'Core discovery, PAC and CAC')}
-    {:else}
-      {@render capabilityChip('Z3 jobs', labZ3, Object.keys(z3Names).length)}
-    {/if}
-    {#if labMsolve}
-      {@render chip(
-        'msolve jobs',
-        msolveModelSupported ? 'limited' : 'unavailable',
-        msolveModelSupported ? '1–8 dynamic species' : 'Model unsupported',
-        'Polynomial steady-state search supports 1–8 dynamic species.',
-      )}
-    {:else}
-      {@render chip('msolve jobs', 'unavailable', 'Unavailable')}
-    {/if}
-  {/if}
 </ul>
 
 <style>

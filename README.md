@@ -18,19 +18,25 @@ Download EmergeNS2 from the [workbench home page](https://benkuper.github.io/Eme
 
 The app opens in a native window. Choose **Workbench → Open in browser** to use your default browser. Keep EmergeNS2 running while you use the browser or run Lab jobs. Both views use the same local Lab queue and retain drafts in separate storage profiles. Use **Save JSON** or **Archive** to transfer projects between them.
 
-## Browser and server modes
+## Feature matrix
 
-Click **Run** to simulate or **Analyze** in Studies to analyze the current model. Automatic runs use this device for routine simulations and use a connected local Lab for longer runs when it supports the method. Analyze uses available native solvers and Lab studies, with browser computation available offline. See [delivery status](STATUS.md) for what has passed validation so far.
+**✓ Available** · **◐ Limited or optional** · **— Unavailable**
 
-|                      | Browser mode · This device                                                                                                                                                                                      | Server mode · Lab server                                                                                                                                                                                                                                      |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workload size        | Run routine Euler, noise, and Gillespie simulations, deterministic diffusion on small grids, and small batches of runs. Device memory, output limits, and browser storage quotas constrain job size.            | Native workers can handle larger batches, grids, and studies for supported methods. The lab enforces job, runtime, and output limits.                                                                                                                         |
-| Closing the tab      | The browser can suspend or stop a run when you leave. Supported runs can resume from their last compatible saved checkpoint.                                                                                    | Submitted jobs can continue while you disconnect. Reconnect using the saved job ID to check progress and retrieve results within the retention window. |
-| Research and solvers | Core and steady-state searches are bounded or numerical. An empty result can be inconclusive. Small escape ensembles and non-equilibrium potential (NEP) path studies run locally within their compute budgets. | Supported studies can run as durable jobs. An optional solver profile adds Z3 for bounded autocatalytic core searches and msolve for supported polynomial steady-state systems. Any completeness claim applies only to the solver's stated domain and bounds. |
-| Data and access      | Local runs keep model inputs on your device. Cached app assets support offline use. Browser storage can be evicted, so export projects and results you want to keep.                     | The workbench connects to its configured Lab automatically. Clients that can reach the Lab can submit jobs and use job IDs to retrieve retained results. |
-| Extensions           | Installed scripts and packages run locally within sandbox and resource limits.                                                                                                                                  | The workbench still runs local extensions on your device. Server computation uses providers approved by the lab operator.                                                                                                                                     |
+| Feature | Browser on this device | Connected Lab |
+| --- | --- | --- |
+| Euler, noise, and Gillespie simulation | ✓ | ✓ |
+| Parameter sweeps and run batches | ◐ Device and output limits | ✓ Larger batches within Lab quotas |
+| Spatial diffusion | ◐ Deterministic 2 × 2 Euler grid | ◐ Deterministic grids, with larger models subject to Lab quotas |
+| Finish a run after closing the workbench | — | ✓ Reconnect with the job ID |
+| Potential autocatalytic cores (PACs) | ✓ Exact discovery. Z3 accelerated on GitHub Pages | ✓ Core studies. Z3 discovery with the solver profile |
+| Kinetic core checks (CACs) | ✓ Numerical checks. ◐ Exact grid verification on GitHub Pages | ✓ Numerical studies. ◐ Exact grid verification with the solver profile |
+| Realized core activity (RACs) | ✓ Inspect recorded runs | ✓ Open recorded Lab runs in the workbench |
+| Steady states and stability | ✓ Numerical search and stability analysis | ✓ Durable studies. ◐ Polynomial search with the solver profile |
+| Escape ensembles and NEP paths | ◐ On-device study budgets | ✓ Durable jobs for supported studies |
+| Offline work | ✓ After the app assets are cached | ◐ The desktop app bundles an offline Lab. A remote Lab needs a connection |
+| Extension scripts and packages | ✓ Run on this device | ✓ Run in the workbench on this device |
 
-Spatial support is limited to deterministic diffusion in both modes. For supported model and solver combinations, see [simulation methods](docs/dynamics.md) and [analysis](docs/analysis.md). For setup and job limits, see [lab deployment](docs/lab.md).
+The desktop app includes a private Lab on your device. Both the desktop window and its browser view can submit durable jobs to it. See [simulation methods](docs/dynamics.md), [analysis](docs/analysis.md), and [Lab deployment](docs/lab.md) for model requirements and compute limits.
 
 ## Build and run
 
@@ -66,13 +72,19 @@ From a clean checkout after installing dependencies, run `pnpm package:preview` 
 
 Run `pnpm package:desktop` on the target operating system to produce its Tauri bundle and SHA-256 checksum in `target/desktop/downloads`. Install the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the host. Linux build hosts need the `z3` and `msolve` packages. macOS build hosts need Homebrew's `msolve` and `dylibbundler`. To build the macOS universal bundle, install both Rust targets and use `pnpm package:desktop --lab-only` on the other Mac architecture. Copy its `target/desktop/lab/darwin-*` directory into the packaging machine's `target/desktop/lab`.
 
-The Pages workflow exports all desktop bundles as Actions artifacts and publishes the same downloads with the browser workbench. For signed and notarized Mac downloads, configure `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID` as Actions secrets. See [Tauri’s macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
+The Pages workflow publishes Windows and Linux downloads with the browser workbench. The macOS link opens GitHub Releases. For signed and notarized Mac downloads, configure `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID` as Actions secrets. See [Tauri’s macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
 
 ## GitHub Pages
 
 The Pages workflow publishes the browser workbench from `main` at [benkuper.github.io/EmergeNS2](https://benkuper.github.io/EmergeNS2/). Lab services require a separate deployment. See [lab instructions](docs/lab.md).
 
-Version tags such as `v1.0.0` and `v1.0.0b1` publish desktop packages and checksums to [GitHub Releases](https://github.com/benkuper/EmergeNS2/releases). Beta tags publish as prereleases. Ask Codex to “push a new version” or “push a new beta” to use the [repository release skill](.agents/skills/emergens-release/SKILL.md). You can also specify a version, such as `1.0.0b3`.
+Version tags such as `v1.0.0` and `v1.0.0b1` publish desktop packages and checksums as regular [GitHub Releases](https://github.com/benkuper/EmergeNS2/releases). Ask Codex to “push a new version” or “push a new beta” to use the [repository release skill](.agents/skills/emergens-release/SKILL.md). You can also specify a version, such as `1.0.0b3`.
+
+Windows and Linux publish first. The **Release macOS** workflow then adds the universal disk image and checksum to the same release after smoke tests on Apple Silicon and Intel. While the macOS build is pending, the release table shows its status. Use **Re-run failed jobs** in the macOS run to reuse completed jobs, or start a fresh macOS-only run on the release tag. The tag must contain the workflow.
+
+```sh
+gh workflow run release-macos.yml --ref v1.0.0b2
+```
 
 ## Validation
 

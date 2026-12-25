@@ -11,10 +11,11 @@ function advance() {
     const elapsed = performance.now() - start
     batch = Math.round(Math.max(1, Math.min(50000, (batch * 12) / Math.max(1, elapsed))))
     if (progress >= 1) {
+      const completedAt = Date.now()
       const result = run.result()
       run.free()
       run = undefined
-      self.postMessage({ result: JSON.parse(result) })
+      self.postMessage({ result: JSON.parse(result), completedAt })
     } else {
       if (start - last > 60) {
         self.postMessage({ progress, sample: JSON.parse(run.sample()) })

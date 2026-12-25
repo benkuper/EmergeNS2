@@ -27,13 +27,6 @@ jobs:
     with:
       platform: ${{ matrix.platform }}
 
-  desktop-macos:
-    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
-    uses: ./.github/workflows/package-desktop.yml
-    with:
-      platform: macos-universal
-    secrets: inherit
-
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -85,7 +78,7 @@ jobs:
           if-no-files-found: error
 
   assemble:
-    needs: [build, desktop, desktop-macos]
+    needs: [build, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -119,7 +112,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [desktop, desktop-macos]
+    needs: desktop
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -132,8 +125,23 @@ jobs:
           pattern: desktop-*
           merge-multiple: true
           path: downloads
-      - name: Publish the verified desktop downloads
+      - name: Publish the verified Windows and Linux downloads
         working-directory: downloads
         run: bash ../scripts/publish-release.sh
         env:
           GH_TOKEN: ${{ github.token }}
+
+  queue-macos:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Queue the independent macOS release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh workflow run release-macos.yml --ref "$GITHUB_REF_NAME"; then
+            echo "::warning::Could not queue macOS. Run Release macOS for $GITHUB_REF_NAME to retry."
+          fi

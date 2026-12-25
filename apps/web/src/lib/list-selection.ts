@@ -1,5 +1,5 @@
 export type ListSelection<T> = { items: T[]; anchor?: T; active?: T }
-export type SelectionMode = 'single' | 'toggle' | 'range'
+export type SelectionMode = 'single' | 'toggle' | 'range' | 'all'
 
 export function selectionMode(event: MouseEvent): SelectionMode {
   if (event.shiftKey) return 'range'
@@ -12,6 +12,7 @@ export function selectRow<T>(
   item: T,
   mode: SelectionMode,
 ): ListSelection<T> {
+  if (mode === 'all') return { items: order, anchor: previous?.anchor ?? item, active: item }
   if (mode === 'range' && previous?.anchor !== undefined) {
     const start = order.indexOf(previous.anchor)
     const end = order.indexOf(item)

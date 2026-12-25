@@ -2,19 +2,18 @@ import type { Model, Reaction, RunSpec } from '@core/contracts/types'
 import { validate } from '@core/workbench'
 
 export type PacSupport = { species: string[]; reactions: string[] }
-export type VerificationRequest = { spec: RunSpec; bound: number } & (
-  | { kind: 'pac' | 'multi-pac'; supports: PacSupport[] }
-  | { kind: 'cac'; supports: PacSupport[]; gridDenominator: number }
+export type VerificationRequest = { spec: RunSpec; supports: PacSupport[] } & (
+  { kind: 'pac' | 'multi-pac'; bound?: number } | { kind: 'cac'; bound: number; gridDenominator: number }
 )
 export type DiscoveryRequest = {
   kind: 'discover'
   spec: RunSpec
-  bound: number
-  maxSize: number
-  limit: number
+  bound?: number
+  maxSize?: number
+  limit?: number
 }
 export type Z3Request = VerificationRequest | DiscoveryRequest
-type PacWitness = { witness: Record<string, number>; minimumProduction: number }
+type PacWitness = { witness: Record<string, number | string>; minimumProduction: number | string }
 export type DiscoveredCore = PacSupport & PacWitness
 export type DiscoveryResult = {
   status: 'discovery'
@@ -33,7 +32,7 @@ export type Z3Result =
     }
   | { status: 'provenUnsatUnderBounds' }
   | { status: 'unknown'; reason: string }
-export type Z3Job = { moduleUrl: string; request: Z3Request }
+export type Z3Job = { moduleUrl: string; request: Z3Request; incremental?: boolean }
 export type Z3Update = { result: Z3Result; done: boolean }
 export type Evaluate = (commands: string) => string
 
@@ -41,25 +40,19 @@ export function inIntegerRange(value: number | undefined, min: number, max: numb
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 }
 
-export function checkModel({ spec, bound }: Z3Request) {
+export function checkModel({ spec, bound, kind }: Z3Request) {
   const { model } = validate(spec)
-  if (
-    model.pulses.length ||
-    model.exchanges?.length ||
-    model.species.length > 64 ||
-    model.reactions.length > 128
-  )
-    throw Error(
-      'Z3 core analysis requires an autonomous single-patch model with at most 64 species and 128 reactions.',
-    )
-  if (!inIntegerRange(bound, 1, 100)) throw Error('Set an integer bound from 1 to 100.')
+  if (kind === 'cac' && (model.pulses.length || model.exchanges?.length))
+    throw Error('CAC verification requires an autonomous single-patch model.')
+  if (bound !== undefined && !inIntegerRange(bound, 1, Number.MAX_SAFE_INTEGER))
+    throw Error('Set a positive integer bound.')
   return model
 }
 
 type CheckedSupport = { species: Set<string>; reactions: Reaction[] }
 
 export function checkSupports(model: Model, supports: PacSupport[]) {
-  if (!inIntegerRange(supports.length, 1, 16)) throw Error('Choose one to sixteen supports.')
+  if (!supports.length) throw Error('Choose at least one support.')
   const dynamicIds = new Set(model.species.filter((item) => !item.fixed).map((item) => item.id))
   const reactionById = new Map(model.reactions.map((reaction) => [reaction.id, reaction]))
   return supports.map((support): CheckedSupport => {
@@ -106,28 +99,30 @@ export function productionTerm(id: string, reactions: Iterable<Reaction>, names:
   return sum(terms)
 }
 
-export function signedRange(reaction: Reaction, name: string, bound: number) {
-  return `(assert (and (>= ${name} ${integer(reaction.reverse ? -bound : 0)}) (<= ${name} ${reaction.rate ? bound : 0})))`
+export function signedRange(reaction: Reaction, name: string, bound?: number) {
+  const lower = reaction.reverse && bound !== undefined ? -bound : 0
+  const upper = reaction.rate ? bound : 0
+  return [
+    ...(reaction.reverse && bound === undefined ? [] : [`(assert (>= ${name} ${integer(lower)}))`]),
+    ...(upper === undefined ? [] : [`(assert (<= ${name} ${integer(upper)}))`]),
+  ].join('\n')
 }
 
 export function initialize(evaluate: Evaluate, logic: 'QF_LIA' | 'QF_NIA', commands: string[]) {
-  const output = evaluate(
-    ['(set-option :rlimit 1000000)', `(set-logic ${logic})`, ...commands].join('\n'),
-  )
-  if (output.trim()) throw Error('Z3 could not initialize the bounded constraints.')
+  const output = evaluate([`(set-logic ${logic})`, ...commands].join('\n'))
+  if (output.trim()) throw Error('Z3 could not initialize the constraints.')
 }
 
-export function integerQuery(evaluate: Evaluate, names: string[]) {
+export function exactIntegerQuery(evaluate: Evaluate, names: string[]) {
   const status = evaluate('(check-sat)').trim()
   if (status === 'unsat') return { status } as const
-  if (status !== 'sat')
-    return { status: 'unknown', reason: 'Z3 did not complete the bounded check.' } as const
+  if (status !== 'sat') return { status: 'unknown', reason: 'Z3 did not complete the check.' } as const
 
   const output = evaluate(`(get-value (${names.join(' ')}))`).trim()
   const pair = /\(\s*(v\d+)\s+(\d+|\(\s*-\s+\d+\s*\))\s*\)/g
   const entries = Array.from(
     output.matchAll(pair),
-    ([, name, value]) => [name, Number(value.replace(/[()\s]/g, ''))] as const,
+    ([, name, value]) => [name, BigInt(value.replace(/[()\s]/g, ''))] as const,
   )
   const values = new Map(entries)
   if (
@@ -136,36 +131,54 @@ export function integerQuery(evaluate: Evaluate, names: string[]) {
     output.slice(1, -1).replace(pair, '').trim() ||
     entries.length !== names.length ||
     values.size !== names.length ||
-    names.some((name) => !Number.isSafeInteger(values.get(name)))
+    names.some((name) => !values.has(name))
   )
     return { status: 'unknown', reason: 'Z3 returned an unreadable witness.' } as const
   return { status, values } as const
 }
 
+export function integerQuery(evaluate: Evaluate, names: string[]) {
+  const answer = exactIntegerQuery(evaluate, names)
+  if (answer.status !== 'sat') return answer
+  const values = new Map([...answer.values].map(([key, value]) => [key, Number(value)]))
+  if ([...values.values()].some((value) => !Number.isSafeInteger(value)))
+    return {
+      status: 'unknown',
+      reason: 'Z3 returned a value outside the supported numeric range.',
+    } as const
+  return { status: 'sat', values } as const
+}
+
+export const wireInteger = (value: bigint) =>
+  Number.isSafeInteger(Number(value)) ? Number(value) : String(value)
+
 export function checkPacWitness(
   supports: CheckedSupport[],
-  witness: Record<string, number>,
-  bound: number,
+  witness: Record<string, bigint>,
+  bound?: number,
 ) {
-  let minimum = Infinity
+  let minimum: bigint | undefined
+  const maximum = bound === undefined ? undefined : BigInt(bound)
   for (const { species, reactions } of supports) {
-    const production = new Map(Array.from(species, (id) => [id, 0]))
+    const production = new Map(Array.from(species, (id) => [id, 0n]))
     for (const reaction of reactions) {
       const flux = witness[reaction.id]
       if (
-        !Number.isInteger(flux) ||
         !flux ||
-        Math.abs(flux) > bound ||
-        !(flux > 0 ? reaction.rate : reaction.reverse)
+        (maximum !== undefined && (flux < -maximum || flux > maximum)) ||
+        !(flux > 0n ? reaction.rate : reaction.reverse)
       )
         return null
       for (const id of reaction.left) if (species.has(id)) production.set(id, production.get(id)! - flux)
       for (const id of reaction.right)
         if (species.has(id)) production.set(id, production.get(id)! + flux)
     }
-    minimum = Math.min(minimum, ...production.values())
+    for (const value of production.values()) {
+      if (value <= 0n) return null
+      if (minimum === undefined || minimum > value) minimum = value
+    }
   }
-  return minimum > 0 ? minimum : null
+  return minimum ?? null
 }
 
 export function solvePac(request: VerificationRequest, model: Model, evaluate: Evaluate): Z3Result {
@@ -185,7 +198,7 @@ export function solvePac(request: VerificationRequest, model: Model, evaluate: E
     for (const id of support.species)
       commands.push(`(assert (> ${productionTerm(id, support.reactions, names)} 0))`)
   initialize(evaluate, 'QF_LIA', commands)
-  const answer = integerQuery(evaluate, [...names.values()])
+  const answer = exactIntegerQuery(evaluate, [...names.values()])
   if (answer.status === 'unsat') return { status: 'provenUnsatUnderBounds' }
   if (answer.status === 'unknown') return answer
 
@@ -193,5 +206,9 @@ export function solvePac(request: VerificationRequest, model: Model, evaluate: E
   const minimumProduction = checkPacWitness(supports, witness, request.bound)
   if (minimumProduction === null)
     return { status: 'unknown', reason: 'The returned PAC witness failed verification.' }
-  return { status: 'witnessFound', witness, minimumProduction }
+  return {
+    status: 'witnessFound',
+    witness: Object.fromEntries(Object.entries(witness).map(([id, value]) => [id, wireInteger(value)])),
+    minimumProduction: wireInteger(minimumProduction),
+  }
 }

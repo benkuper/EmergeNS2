@@ -26,6 +26,7 @@ type EscapeReport = {
     binWidth: number
   }
 }
+export type EscapeEvidence = EscapeReport['evidence']
 
 export function runEscapeEnsemble(
   spec: RunSpec,

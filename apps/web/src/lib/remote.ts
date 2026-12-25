@@ -45,7 +45,7 @@ export async function poll(
   base: string,
   t: Ticket,
   progress: (p: number) => void,
-): Promise<ResultManifest[]> {
+): Promise<{ outputs: ResultManifest[]; completedAt?: number }> {
   for (;;) {
     const row = await request(base, '/' + t.id)
     progress(row.progress)
@@ -65,7 +65,8 @@ export async function poll(
         )
           throw Error('Invalid remote result')
       }
-      return outputs
+      const completedAt = typeof row.completedAt === 'string' ? Date.parse(row.completedAt) : NaN
+      return { outputs, completedAt: Number.isFinite(completedAt) ? completedAt : undefined }
     }
     if (row.state === 'cancelled') throw new RemoteJobCancelled()
     if (!['queued', 'running'].includes(row.state)) throw Error(row.reason || row.state)

@@ -31,7 +31,9 @@ self.onmessage = async ({ data }: MessageEvent<Z3Job>) => {
       const evaluate = (commands: string) =>
         z3.ccall('Z3_eval_smtlib2_string', 'string', ['number', 'string'], [context, commands])
       if (request.kind === 'discover')
-        result = discoverCores(request, model, evaluate, (partial) => publish(partial, false))
+        result = discoverCores(request, model, evaluate, (partial) =>
+          publish(data.incremental ? { ...partial, cores: partial.cores.slice(-1) } : partial, false),
+        )
       else if (request.kind === 'cac') result = solveCac(request, model, evaluate)
       else result = solvePac(request, model, evaluate)
     } finally {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rememberDisclosure } from './workbench-ui.svelte'
   import { base } from '$app/paths'
   import { onDestroy } from 'svelte'
   import type { RunSpec } from '@core/contracts/types'
@@ -31,16 +32,28 @@
   } = $props()
 
   type Evidence = { request: Z3Request; result: Z3Result }
-  let fluxBound = $state<number | undefined>(10)
+  let fluxBound = $state<number>()
   let concentrationBound = $state<number | undefined>(10)
-  let maxSize = $state<number | undefined>(8)
-  let limit = $state<number | undefined>(16)
+  let maxSize = $state<number>()
+  let limit = $state<number>()
   let selected = $state('')
   let discovery = $state.raw<Evidence>()
   let verification = $state.raw<Evidence>()
   let active = $state.raw<Z3Request>()
   let worker: Worker | undefined
-  let timer: ReturnType<typeof setTimeout>
+  const validInteger = (value: number | undefined, min = 1): value is number =>
+    inIntegerRange(value, min, Number.MAX_SAFE_INTEGER)
+  const validFlux = $derived(fluxBound === undefined || validInteger(fluxBound))
+  const validDiscovery = $derived(
+    validFlux &&
+      (maxSize === undefined || validInteger(maxSize, 2)) &&
+      (limit === undefined || validInteger(limit)),
+  )
+  const validGrid = $derived(
+    validInteger(concentrationBound) &&
+      validInteger(gridDenominator) &&
+      Number.isSafeInteger(concentrationBound * gridDenominator),
+  )
   const found = $derived(discovery?.result.status === 'discovery' ? discovery.result : undefined)
   const options = $derived([
     ...(found?.cores.map((core, i) => ({
@@ -54,7 +67,7 @@
           key: `local:${i}`,
           core,
           spec: candidateSpec,
-          source: 'Bounded search',
+          source: 'Local discovery',
         }))
       : []),
   ])
@@ -70,7 +83,6 @@
   )
 
   function stop() {
-    clearTimeout(timer)
     worker?.terminate()
     worker = undefined
     active = undefined
@@ -113,7 +125,6 @@
         if (worker === current) finishEarly(request, 'Z3 is unavailable.')
       }
       const job: Z3Job = { moduleUrl: new URL(`${base}/${module}`, location.origin).href, request }
-      timer = setTimeout(() => finishEarly(request, 'Time budget reached.'), 30_000)
       current.postMessage(job)
     } catch (reason) {
       finishEarly(request, reason instanceof Error ? reason.message : String(reason))
@@ -121,12 +132,7 @@
   }
 
   function discover() {
-    if (
-      inIntegerRange(fluxBound, 1, 100) &&
-      inIntegerRange(maxSize, 2, 16) &&
-      inIntegerRange(limit, 1, 32)
-    )
-      run({ kind: 'discover', spec, bound: fluxBound, maxSize, limit })
+    if (validDiscovery) run({ kind: 'discover', spec, bound: fluxBound, maxSize, limit })
   }
 
   function verify(kind: 'pac' | 'multi-pac' | 'cac') {
@@ -136,9 +142,9 @@
       ({ species, reactions }) => ({ species, reactions }),
     )
     if (kind === 'cac') {
-      if (inIntegerRange(concentrationBound, 1, 100) && inIntegerRange(gridDenominator, 1, 100))
+      if (validGrid && concentrationBound !== undefined)
         run({ kind, spec, supports, bound: concentrationBound, gridDenominator })
-    } else if (inIntegerRange(fluxBound, 1, 100)) run({ kind, spec, supports, bound: fluxBound })
+    } else if (validFlux) run({ kind, spec, supports, bound: fluxBound })
   }
 
   function exportEvidence(evidence: Evidence) {
@@ -162,14 +168,7 @@
           {active.kind === 'discover' ? 'Cancel Z3 discovery' : 'Cancel Z3 verification'}
         </button>
       {/if}
-      <button
-        class="primary"
-        disabled={busy ||
-          !inIntegerRange(fluxBound, 1, 100) ||
-          !inIntegerRange(maxSize, 2, 16) ||
-          !inIntegerRange(limit, 1, 32)}
-        onclick={discover}
-      >
+      <button class="primary" disabled={busy || !validDiscovery} onclick={discover}>
         Find cores with Z3
       </button>
     </div>
@@ -179,7 +178,7 @@
       ><span>Z3 flux bound</span><input
         type="number"
         min="1"
-        max="100"
+        placeholder="Any"
         step="1"
         bind:value={fluxBound}
       /></label
@@ -188,7 +187,7 @@
       ><span>Maximum species plus reactions</span><input
         type="number"
         min="2"
-        max="16"
+        placeholder="Any"
         step="1"
         bind:value={maxSize}
       /></label
@@ -197,7 +196,7 @@
       ><span>Maximum cores</span><input
         type="number"
         min="1"
-        max="32"
+        placeholder="All"
         step="1"
         bind:value={limit}
       /></label
@@ -219,20 +218,23 @@
         </div>
         <div>
           <dt>Absolute flux bound</dt>
-          <dd>{discovery.request.bound}</dd>
+          <dd>{discovery.request.bound ?? 'Any'}</dd>
         </div>
         <div>
           <dt>Maximum support size</dt>
-          <dd>{discovery.request.maxSize}</dd>
+          <dd>{discovery.request.maxSize ?? 'Any'}</dd>
         </div>
       </dl>
       {#if active?.kind === 'discover'}
-        <p>Searching within bounds · {found.cores.length} verified</p>
+        <p>Searching · {found.cores.length} verified</p>
       {:else if found.completeUnderBounds}
         <p>
           {found.cores.length
             ? found.cores.length + ' minimal PAC' + (found.cores.length === 1 ? '' : 's') + ' found'
-            : 'No PAC exists'} within these bounds.
+            : 'No PAC exists'}{discovery.request.bound !== undefined ||
+          discovery.request.maxSize !== undefined
+            ? ' within these bounds.'
+            : ' in this model.'}
         </p>
       {:else}
         <p>Incomplete search · {found.reason}</p>
@@ -286,13 +288,10 @@
         </select>
       </label>
       <div class="data-actions">
-        <button disabled={busy || !inIntegerRange(fluxBound, 1, 100)} onclick={() => verify('pac')}
-          >Verify PAC with Z3</button
-        >
-        {#if related.length >= 2 && related.length <= 16}
-          <button
-            disabled={busy || !inIntegerRange(fluxBound, 1, 100)}
-            onclick={() => verify('multi-pac')}>Verify joint PACs with Z3</button
+        <button disabled={busy || !validFlux} onclick={() => verify('pac')}>Verify PAC with Z3</button>
+        {#if related.length >= 2}
+          <button disabled={busy || !validFlux} onclick={() => verify('multi-pac')}
+            >Verify joint PACs with Z3</button
           >
         {/if}
       </div>
@@ -302,7 +301,6 @@
         ><span>CAC concentration bound · µM</span><input
           type="number"
           min="1"
-          max="100"
           step="1"
           bind:value={concentrationBound}
         /></label
@@ -311,15 +309,12 @@
         ><span>CAC grid denominator</span><input
           type="number"
           min="1"
-          max="100"
           step="1"
           bind:value={gridDenominator}
         /></label
       >
       <button
-        disabled={busy ||
-          !inIntegerRange(concentrationBound, 1, 100) ||
-          !inIntegerRange(gridDenominator, 1, 100)}
+        disabled={busy || !validGrid || !!spec.model.pulses.length || !!spec.model.exchanges?.length}
         onclick={() => verify('cac')}>Verify CAC with Z3</button
       >
     </div>
@@ -339,7 +334,11 @@
             .gridDenominator} grid
         </p>
       {:else}
-        <p class="data-muted">Signed integer fluxes, absolute bound {verification.request.bound}</p>
+        <p class="data-muted">
+          Signed integer fluxes{verification.request.bound === undefined
+            ? ''
+            : `, absolute bound ${verification.request.bound}`}
+        </p>
       {/if}
       {#if verification.result.status === 'witnessFound'}
         <span class="data-status" data-tone="positive"
@@ -369,13 +368,14 @@
         {/if}
       {:else if verification.result.status === 'provenUnsatUnderBounds'}
         <p>
-          No {verificationKind} witness exists within this bound for {verification.request.kind ===
-          'multi-pac'
+          No {verificationKind} witness exists{verification.request.bound === undefined
+            ? ''
+            : ' within this bound'} for {verification.request.kind === 'multi-pac'
             ? 'these supports'
             : 'this support'}.
         </p>
       {:else}<p>Inconclusive · {verification.result.reason}</p>{/if}
-      <details class="data-disclosure">
+      <details class="data-disclosure" {@attach rememberDisclosure('verified-supports')}>
         <summary>Verified supports</summary>
         <div class="data-disclosure-body">
           <div class="data-table">

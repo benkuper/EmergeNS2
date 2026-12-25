@@ -2,6 +2,7 @@ use model::{Channel, Manifest, RunSpec};
 mod random;
 use sha2::{Digest, Sha256};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_EULER_SPLITS: u32 = 32;
 pub fn input_digest(s: &RunSpec) -> String {
     let mut copy = s.clone();
     copy.model.revision = 0;
@@ -52,6 +53,68 @@ pub fn derivative(spec: &RunSpec, channels: &[Channel], x: &[f64], dx: &mut [f64
         }
     }
 }
+
+struct ConcentrationError {
+    species: usize,
+    value: f64,
+}
+
+impl ConcentrationError {
+    fn message(&self, spec: &RunSpec, time: f64) -> String {
+        let name = &spec.model.species[self.species].name;
+        if self.value.is_finite() {
+            let step = spec.step;
+            format!(
+                "Simulation stopped while stepping to {time} s. The {step} s time step would make the concentration of “{name}” negative. Lower Step in Run settings and try again."
+            )
+        } else {
+            format!(
+                "Simulation stopped while stepping to {time} s because the concentration calculation for “{name}” exceeded the numeric range. Check its starting concentration and rates, or lower Step in Run settings."
+            )
+        }
+    }
+}
+
+fn concentration_step(
+    state: &mut [f64],
+    dx: &mut [f64],
+    dt: f64,
+    mut adjust: impl FnMut(usize, f64) -> f64,
+) -> Result<(), ConcentrationError> {
+    for (i, (&value, delta)) in state.iter().zip(dx.iter_mut()).enumerate() {
+        let next = adjust(i, value + *delta * dt);
+        if !next.is_finite() || next < 0. {
+            return Err(ConcentrationError {
+                species: i,
+                value: next,
+            });
+        }
+        *delta = next;
+    }
+    state.copy_from_slice(dx);
+    Ok(())
+}
+
+fn euler_substep(
+    spec: &RunSpec,
+    channels: &[Channel],
+    state: &mut [f64],
+    dx: &mut [f64],
+    dt: f64,
+    remaining_splits: &mut u32,
+) -> Result<(), ConcentrationError> {
+    derivative(spec, channels, state, dx);
+    match concentration_step(state, dx, dt, |_, value| value) {
+        Err(error) if error.value.is_finite() && *remaining_splits > 0 && dt * 0.5 > 0. => {
+            *remaining_splits -= 1;
+            let half = dt * 0.5;
+            euler_substep(spec, channels, state, dx, half, remaining_splits)?;
+            euler_substep(spec, channels, state, dx, dt - half, remaining_splits)
+        }
+        result => result,
+    }
+}
+
 impl Run {
     pub fn new(spec: RunSpec, provider: &str) -> Result<Self, String> {
         let mut channels = spec.compile()?;
@@ -280,18 +343,40 @@ impl Run {
                         return Ok(1.);
                     }
                 }
-                for (i, v) in self.state.iter_mut().enumerate() {
-                    let dt = next - self.time;
-                    *v += self.dx[i] * dt;
-                    if s.method == "noise" && !s.model.species[i].fixed {
-                        *v *= (0.1 * dt.sqrt() * self.rng.normal() - 0.005 * dt).exp()
+                let dt = next - self.time;
+                if s.method == "noise" {
+                    let mut rng = Stream(self.rng.0);
+                    concentration_step(&mut self.state, &mut self.dx, dt, |i, value| {
+                        if s.model.species[i].fixed {
+                            value
+                        } else {
+                            value * (0.1 * dt.sqrt() * rng.normal() - 0.005 * dt).exp()
+                        }
+                    })
+                    .map_err(|error| error.message(s, next))?;
+                    self.rng = rng;
+                } else if let Err(error) =
+                    concentration_step(&mut self.state, &mut self.dx, dt, |_, value| value)
+                {
+                    let half = dt * 0.5;
+                    if !error.value.is_finite() || half == 0. {
+                        return Err(error.message(s, next));
                     }
-                    if !v.is_finite() || *v < 0. {
-                        return Err(format!(
-                            "Invalid concentration for {} at {} s. Reduce step.",
-                            s.model.species[i].id, next
-                        ));
+                    // Retry the whole interval before committing its state or applying feeds.
+                    let mut state = self.state.clone();
+                    let mut remaining_splits = MAX_EULER_SPLITS - 1;
+                    for substep in [half, dt - half] {
+                        euler_substep(
+                            s,
+                            &self.channels,
+                            &mut state,
+                            &mut self.dx,
+                            substep,
+                            &mut remaining_splits,
+                        )
+                        .map_err(|error| error.message(s, next))?;
                     }
+                    self.state = state;
                 }
             }
             self.time = next;

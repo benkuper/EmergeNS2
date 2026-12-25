@@ -7,3 +7,5 @@ engine.workspace=true
 model.workspace=true
 serde_json.workspace=true
 nalgebra={version="0.34",default-features=false,features=["std"]}
+num-rational="0.4"
+num-traits="0.2"

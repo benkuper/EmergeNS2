@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS events(
  progress float8 NOT NULL
 );
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS partial jsonb;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS completed timestamptz;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS partial jsonb;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS attempt integer NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS job_events ON events(job,seq);

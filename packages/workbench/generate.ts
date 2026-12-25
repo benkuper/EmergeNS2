@@ -9,14 +9,14 @@ export function generate(seed: string, count: number, density: number) {
     density > 1 ||
     !Number.isFinite(density)
   )
-    throw Error('Choose 2–100 species and density 0–1')
+    throw Error('Choose 2–100 entities and density 0–1')
   let x = Number(BigInt.asUintN(32, BigInt(seed)))
   const random = () => {
     x = (Math.imul(x, 1664525) + 1013904223) >>> 0
     return x / 4294967296
   }
   const list = Array.from({ length: count }, (_, i) =>
-    species('S' + (i + 1), 'Species ' + (i + 1), i ? 0 : 10),
+    species('S' + (i + 1), 'Entity ' + (i + 1), i ? 0 : 10),
   )
   const reactions: Reaction[] = []
   for (const [i, s] of list.entries())

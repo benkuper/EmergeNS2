@@ -10,7 +10,7 @@ fn study(s: &RunSpec, p: Value) -> Value {
 fn cores_and_activity() {
     let mut s = recipe();
     let p = json!({"kind":"cores"});
-    assert_eq!(study(&s, p.clone())["status"], "noWitnessWithinBudget");
+    assert_eq!(study(&s, p.clone())["status"], "noPac");
     s.model.reactions[0].right = vec!["A".into(), "A".into()];
     s.model.reactions[0].reverse = 0.1;
     let mut extra = s.model.reactions[0].clone();
@@ -27,8 +27,129 @@ fn cores_and_activity() {
     let recorded = analysis::recorded_cores(&s, &[0., 0.1], &[vec![20., 1.]]).unwrap();
     assert_eq!(
         recorded["cores"][0]["activity"],
-        json!([[0., -20.], [0.1, 0.9]])
+        json!([[0., 0.], [0.1, 0.9]])
     );
+}
+
+#[test]
+fn exact_pac_search_exceeds_the_old_flux_support_model_and_result_caps() {
+    let mut s = recipe();
+    let base = s.model.species[0].clone();
+    s.model.species = (0..42)
+        .map(|i| model::Species {
+            id: format!("A{i}"),
+            ..base.clone()
+        })
+        .collect();
+    let reaction = |j, left, right, rate| Reaction {
+        id: format!("r{j}"),
+        left,
+        right,
+        rate,
+        reverse: 0.,
+    };
+    s.model.reactions = (0..5)
+        .map(|i| reaction(i, vec![format!("A{i}")], vec![format!("A{}", i + 1)], 1.))
+        .collect();
+    s.model.reactions.push(reaction(
+        5,
+        vec!["A5".into(); 13],
+        vec!["A0".into(); 14],
+        1.,
+    ));
+    s.model
+        .reactions
+        .extend((6..42).map(|i| reaction(i, vec![format!("A{i}")], vec![format!("A{i}"); 2], 1.)));
+    s.model
+        .reactions
+        .extend((42..130).map(|i| reaction(i, vec!["A0".into()], vec!["A0".into()], 0.)));
+
+    let report = study(&s, json!({"kind": "pac"}));
+    assert_eq!(report["complete"], true);
+    let found = report["cores"].as_array().unwrap();
+    assert_eq!(found.len(), 37);
+    let ring = &found[36];
+    assert_eq!(ring["species"].as_array().unwrap().len(), 6);
+    assert_eq!(
+        ring["exactFlows"],
+        json!(["83", "82", "81", "80", "79", "6"])
+    );
+    assert_eq!(ring["exactMargin"], "1");
+
+    s.model.reactions.truncate(6);
+    s.model.reactions[5].right.pop();
+    let report = study(&s, json!({"kind": "pac"}));
+    assert_eq!(report["complete"], true);
+    assert_eq!(report["status"], "noPac");
+}
+#[test]
+fn five_reaction_pacs_in_a_larger_network() {
+    let mut s = recipe();
+    let base = s.model.species[0].clone();
+    s.model.species.clear();
+    s.model.reactions.clear();
+    for prefix in ["A", "B"] {
+        let id = |suffix: &str| format!("{prefix}{suffix}");
+        for (suffix, initial) in [
+            ("1", 1.),
+            ("2", 0.75),
+            ("d", 1.3125),
+            ("f1", 0.4375),
+            ("f2", 0.34375),
+            ("food", 1.),
+            ("waste", 0.),
+        ] {
+            s.model.species.push(model::Species {
+                id: id(suffix),
+                initial,
+                ..base.clone()
+            });
+        }
+        for (i, (left, right)) in [
+            (vec!["2", "food"], vec!["f2"]),
+            (vec!["waste", "d"], vec!["f2"]),
+            (vec!["1", "1"], vec!["d"]),
+            (vec!["1", "food"], vec!["f1"]),
+            (vec!["waste", "2"], vec!["f1"]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            s.model.reactions.push(Reaction {
+                id: format!("{prefix}r{i}"),
+                left: left.into_iter().map(id).collect(),
+                right: right.into_iter().map(id).collect(),
+                rate: 1.,
+                reverse: 1.,
+            });
+        }
+    }
+
+    let result = study(&s, json!({"kind":"pac"}));
+    let cores = result["cores"].as_array().unwrap();
+    assert_eq!(result["truncated"], false);
+    assert_eq!(cores.len(), 2);
+    for (core, prefix) in cores.iter().zip(["A", "B"]) {
+        assert_eq!(
+            core["species"],
+            json!(["1", "2", "d", "f1", "f2"].map(|id| format!("{prefix}{id}")))
+        );
+        assert_eq!(core["flows"], json!([7., -6., -5., 9., -8.]));
+        assert!(core["activity"].is_null());
+    }
+
+    let values: Vec<_> = s
+        .model
+        .species
+        .iter()
+        .map(|species| vec![0., species.initial])
+        .collect();
+    let recorded = analysis::recorded_cores(&s, &[0., 1.], &values).unwrap();
+    let recorded = recorded["cores"].as_array().unwrap();
+    assert_eq!(recorded.len(), 2);
+    for core in recorded {
+        assert_eq!(core["activity"], json!([[0., 0.], [1., 0.03125]]));
+    }
 }
 #[test]
 fn roots_and_conservation() {
@@ -53,6 +174,103 @@ fn roots_and_conservation() {
     s.model.reactions[0].reverse = 1e-10;
     assert_eq!(study(&s, p)["roots"][0]["stability"], "marginal")
 }
+#[test]
+fn steady_search_breaks_symmetry_to_find_stable_states() {
+    let mut s = recipe();
+    s.model.species[0].initial = 0.5;
+    s.model.species.push(model::Species {
+        id: "B".into(),
+        ..s.model.species[0].clone()
+    });
+    s.model.reactions = [("growA", "A", "B"), ("growB", "B", "A")]
+        .map(|(id, product, other)| Reaction {
+            id: id.into(),
+            left: vec![product.into(), product.into(), other.into()],
+            right: vec![product.into(); 3],
+            rate: 1.,
+            reverse: 0.,
+        })
+        .into();
+    let report = study(&s, json!({"kind":"steady"}));
+    let roots = report["roots"].as_array().unwrap();
+    assert_eq!(report["rank"], 1);
+    assert_eq!(roots.len(), 3);
+    assert_eq!(roots[0]["stability"], "unstable");
+    for (a, b) in [(1., 0.), (0., 1.)] {
+        assert!(
+            roots.iter().any(|root| {
+                root["stability"] == "stable"
+                    && (root["point"][0].as_f64().unwrap() - a).abs() < 1e-8
+                    && (root["point"][1].as_f64().unwrap() - b).abs() < 1e-8
+            }),
+            "{roots:?}"
+        );
+    }
+}
+
+#[test]
+fn steady_search_checks_concentration_convergence_for_slow_rates() {
+    let mut s = recipe();
+    s.model.reactions.clear();
+    s.model.species[0].source = 3e-10;
+    s.model.species[0].sink = 1e-10;
+    let report = study(&s, json!({"kind":"steady"}));
+    let roots = report["roots"].as_array().unwrap();
+    assert_eq!(roots.len(), 1, "{roots:?}");
+    assert!((roots[0]["point"][0].as_f64().unwrap() - 3.).abs() < 1e-8);
+}
+
+#[test]
+fn steady_search_relaxes_toward_a_root_outside_the_starting_scales() {
+    let mut s = recipe();
+    s.model.species[0].initial = 0.1;
+    let reaction = &mut s.model.reactions[0];
+    reaction.right = vec!["A".into(); 2];
+    reaction.reverse = 1e-4;
+    let report = study(&s, json!({"kind":"steady"}));
+    let roots = report["roots"].as_array().unwrap();
+    assert!(
+        roots.iter().any(|root| {
+            root["stability"] == "stable"
+                && (root["point"][0].as_f64().unwrap() - 10_000.).abs() < 1e-7
+        }),
+        "{roots:?}"
+    );
+}
+
+#[test]
+fn zero_chemostat_does_not_add_a_marginal_mode() {
+    let mut s = recipe();
+    s.model.species[0].source = 3.;
+    s.model.species.extend([
+        model::Species {
+            id: "B".into(),
+            initial: 4.,
+            source: 0.,
+            ..s.model.species[0].clone()
+        },
+        model::Species {
+            id: "F".into(),
+            initial: 0.,
+            fixed: true,
+            source: 0.,
+            ..s.model.species[0].clone()
+        },
+    ]);
+    s.model.reactions.push(Reaction {
+        id: "blocked".into(),
+        left: vec!["A".into(), "F".into()],
+        right: vec!["B".into(), "F".into()],
+        rate: 1.,
+        reverse: 0.,
+    });
+
+    let report = study(&s, json!({"kind":"steady"}));
+    assert_eq!(report["rank"], 1);
+    assert_eq!(report["roots"][0]["point"], json!([3., 4., 0.]));
+    assert_eq!(report["roots"][0]["stability"], "stable");
+}
+
 #[test]
 fn escape() {
     let mut s = recipe();

@@ -44,11 +44,11 @@ test('migrates a saved Gillespie experiment with reversible rates and repeated s
   expect(spec).toMatchObject({ method: 'ssa', duration: 1000, step: 0.05, every: 66, seed: '42' })
   expect(spec.model.volume * 6.02214076e17).toBeCloseTo(1)
   expect(spec.model.species[0]).toMatchObject({ id: 'A', initial: 1, source: 0.2, sink: 0.3 })
-  expect(spec.model.species[1]).toMatchObject({ id: 's1', name: '2', initial: 0 })
+  expect(spec.model.species[1]).toMatchObject({ id: 's1', name: '2', initial: 0, source: 0 })
   expect(spec.model.reactions).toEqual([
     { id: 'r1', left: ['A', 'A'], right: ['s1'], rate: 0.35, reverse: 0.04 },
   ])
-  expect(project['ui.reactionNames']).toEqual({ r1: 'A+A=2' })
+  expect(project).not.toHaveProperty('ui.reactionNames')
 })
 
 test('reads older scalar concentrations and flat saved reaction fields', () => {
@@ -86,7 +86,10 @@ test('reconstructs rates from the editor when saved entities have no names', () 
       ],
     },
     entities: {
-      items: [{ niceName: 'r1' }, { niceName: 'B', parameters: [parameter('/freeEnergy', -2)] }],
+      items: [
+        { niceName: 'r1' },
+        { niceName: 'B', parameters: [parameter('/freeEnergy', -2), parameter('/creationRate', 0.3)] },
+      ],
     },
     reactions: {
       items: [
@@ -102,7 +105,8 @@ test('reconstructs rates from the editor when saved entities have no names', () 
     },
   })
   expect(project.spec.seed).toBe('123')
-  expect(project.spec.model.species[0].initial).toBe(0.5)
+  expect(project.spec.model.species[0]).toMatchObject({ initial: 0.5, source: 0 })
+  expect(project.spec.model.species[1].source).toBe(0.3)
   expect(project.spec.model.reactions[0]).toEqual({
     id: 'r2',
     left: ['r1', 'r1'],
@@ -112,7 +116,7 @@ test('reconstructs rates from the editor when saved entities have no names', () 
   })
 })
 
-test('rejects unknown species references and spatial projects', () => {
+test('rejects unknown entity references and spatial projects', () => {
   expect(() =>
     migrateLegacyProject({
       metaData,
@@ -129,7 +133,7 @@ test('rejects unknown species references and spatial projects', () => {
         ],
       },
     }),
-  ).toThrow(/unknown or ambiguous legacy species.*B/i)
+  ).toThrow(/unknown or ambiguous legacy entity.*B/i)
   expect(() =>
     migrateLegacyProject({
       metaData,

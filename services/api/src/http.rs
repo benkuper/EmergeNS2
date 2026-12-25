@@ -122,7 +122,7 @@ async fn submit(
     Ok((StatusCode::ACCEPTED, Json(json!({"id":id}))))
 }
 async fn status(State(lab): State<Lab>, Path(id): Path<String>) -> Response<Json<Value>> {
-    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'partial',CASE WHEN state='running' THEN partial END,'reason',reason,'created',created,'expires',expires,'method',coalesce(spec->>'method',spec#>>'{request,kind}',spec#>>'{solver,kind}','batch'),'chunk',CASE WHEN spec ? 'request' OR spec ? 'solver' THEN 'evidence' ELSE 'samples' END,'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE id=$1 AND expires>now()")
+    sqlx::query_scalar("SELECT jsonb_build_object('id',id,'state',state,'attempt',attempt,'progress',progress,'partial',CASE WHEN state='running' THEN partial END,'reason',reason,'created',created,'completedAt',completed,'expires',expires,'method',coalesce(spec->>'method',spec#>>'{request,kind}',spec#>>'{solver,kind}','batch'),'chunk',CASE WHEN spec ? 'request' OR spec ? 'solver' THEN 'evidence' ELSE 'samples' END,'sha256',checksum,'lastEvent',(SELECT max(seq) FROM events WHERE job=id)) FROM jobs WHERE id=$1 AND expires>now()")
  .bind(id).fetch_optional(&lab.db).await.map_err(unavailable)?.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 async fn result(State(lab): State<Lab>, Path(id): Path<String>) -> Response<Json<Value>> {

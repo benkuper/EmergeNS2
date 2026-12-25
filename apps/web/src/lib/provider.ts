@@ -16,11 +16,11 @@ export function start(
   if (exceedsLocalRunLimit(estimate(spec))) throw Error('Increase steps per sample to reduce output')
   const worker = new Worker(new URL('./run.worker.ts', import.meta.url), { type: 'module' })
   let stop: () => void
-  const result = new Promise<ResultManifest>((resolve, reject) => {
+  const result = new Promise<{ result: ResultManifest; completedAt: number }>((resolve, reject) => {
     stop = () => reject(Error('Cancelled'))
     worker.onmessage = ({ data }) => {
       if (data.error) reject(Error(data.error))
-      else if (data.result) resolve(data.result)
+      else if (data.result) resolve({ result: data.result, completedAt: data.completedAt })
       else if (data.checkpoint) save?.(data.checkpoint)
       else progress(data.progress, data.sample)
     }
@@ -50,7 +50,8 @@ export function supportsNativeAnalysis(
   solver: 'polynomial' | 'discover',
 ) {
   const { species, reactions, pulses, exchanges } = spec.model
-  const dynamic = species.filter((item) => !item.fixed).length
+  if (solver === 'discover')
+    return lab.nativeSolvers.includes(solver) && species.some((item) => !item.fixed)
   return (
     lab.nativeSolvers.includes(solver) &&
     pulses.length === 0 &&
@@ -58,8 +59,7 @@ export function supportsNativeAnalysis(
     species.length <= 64 &&
     reactions.length <= 128 &&
     reactions.every((reaction) => reaction.left.length <= 16 && reaction.right.length <= 16) &&
-    dynamic >= 1 &&
-    (solver !== 'polynomial' || dynamic <= 8)
+    species.some((item) => !item.fixed)
   )
 }
 export async function discover(base: string): Promise<LabCapabilities | null> {
