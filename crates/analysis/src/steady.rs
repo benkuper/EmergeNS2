@@ -2,6 +2,8 @@
 mod eigenmodes;
 #[path = "jacobian.rs"]
 mod jacobian;
+#[path = "perturbations.rs"]
+mod perturbations;
 use engine::derivative;
 pub(super) use jacobian::Jacobian;
 use model::{Channel, RunSpec};
@@ -11,6 +13,14 @@ type V = Vector<f64>;
 type M = Matrix<f64>;
 const RESIDUAL_TOLERANCE: f64 = 1e-9;
 const BOUNDARY_TOLERANCE: f64 = 1e-12;
+const STABILITY_TOLERANCE: f64 = 1e-7;
+const MAX_SADDLES: usize = 4;
+
+#[derive(Clone)]
+struct Saddle {
+    point: V,
+    direction: V,
+}
 
 pub(super) fn basis(s: &RunSpec, channels: &[Channel]) -> M {
     let m = &s.model;
@@ -111,28 +121,56 @@ fn feasible_step(x: &V, direction: &V) -> f64 {
         .fold(1., f64::min)
 }
 
-/// Follow the drift briefly to give Newton a start closer to an attractor.
-fn relax(mut x: V, drift: &impl Fn(&V) -> V, jac: &impl Fn(&V) -> M) -> V {
-    for _ in 0..64 {
+fn implicit_step(x: &V, dt: f64, b: &M, residual: &V, jacobian: &M) -> Option<V> {
+    // Scale (I / dt - J) delta = f to avoid overflow for very small or large steps.
+    let scale = dt.min(1.);
+    let mut system = jacobian * -scale;
+    for i in 0..system.nrows() {
+        system[(i, i)] += scale / dt;
+    }
+    if system.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
+    let delta = system.lu().solve(&(b.transpose() * (residual * scale)))?;
+    let trial = x + b * delta;
+    (trial.min() >= -BOUNDARY_TOLERANCE && trial.iter().all(|value| value.is_finite()))
+        .then_some(trial)
+}
+
+/// Follow the drift with adaptive, linearly implicit Euler steps to seed Newton.
+/// Fast decay modes do not impose an explicit Euler step limit.
+fn relax(mut x: V, b: &M, drift: &impl Fn(&V) -> V, jac: &impl Fn(&V) -> M, budget: usize) -> V {
+    let first_drift = drift(&x);
+    let mut dt = (x.amax().max(1.) / first_drift.amax()).min(f64::MAX);
+    for _ in 0..budget {
         let residual = drift(&x);
-        if residual.iter().any(|a| !a.is_finite()) || residual.amax() == 0. {
+        if residual.iter().any(|a| !a.is_finite()) || residual.amax() == 0. || dt * 0.5 == 0. {
             break;
         }
         let j = jac(&x);
-        if j.iter().any(|a| !a.is_finite()) {
-            break;
+        let try_step = || {
+            let coarse = implicit_step(&x, dt, b, &residual, &j)?;
+            let half = dt * 0.5;
+            let mid = implicit_step(&x, half, b, &residual, &j)?;
+            let fine = implicit_step(&mid, half, b, &drift(&mid), &jac(&mid))?;
+            Some((coarse, fine))
+        };
+        let Some((coarse, fine)) = try_step() else {
+            dt *= 0.5;
+            continue;
+        };
+        let error = coarse
+            .iter()
+            .zip(fine.iter())
+            .zip(x.iter())
+            .map(|((&coarse, &fine), &before)| {
+                (fine - coarse).abs() / (1e-8 + 0.02 * fine.abs().max(before.abs()))
+            })
+            .fold(0., f64::max);
+        if error <= 1. {
+            x = fine;
         }
-        let rate = j
-            .row_iter()
-            .map(|row| row.abs().sum())
-            .fold(residual.amax() / x.amax().max(1.), f64::max)
-            .max(f64::MIN_POSITIVE);
-        let direction = residual / rate * 0.5;
-        let trial = &x + &direction * feasible_step(&x, &direction);
-        if trial == x || trial.min() < -BOUNDARY_TOLERANCE || trial.iter().any(|a| !a.is_finite()) {
-            break;
-        }
-        x = trial;
+        dt = (dt * (0.9 / error.sqrt()).clamp(0.25, 2.)).min(f64::MAX);
     }
     x
 }
@@ -154,7 +192,7 @@ pub fn search(s: &RunSpec, channels: &[Channel]) -> Result<Value, String> {
     let mut roots: Vec<V> = vec![];
     let mut evidence = vec![];
     let mut starts = 0;
-    let mut try_start = |x: V| {
+    let mut try_start = |x: V, saddles: &mut Vec<Saddle>| {
         if x.min() < -BOUNDARY_TOLERANCE || x.iter().any(|a| !a.is_finite()) {
             return false;
         }
@@ -187,22 +225,38 @@ pub fn search(s: &RunSpec, channels: &[Channel]) -> Result<Value, String> {
             .iter()
             .map(|z| z.re)
             .fold(f64::NEG_INFINITY, f64::max);
-        let class = if alpha > 1e-7 {
+        let class = if alpha > STABILITY_TOLERANCE {
             "unstable"
-        } else if alpha < -1e-7 {
+        } else if alpha < -STABILITY_TOLERANCE {
             "stable"
         } else {
             "marginal"
         };
         let subspaces = &b * schur.unpack().0;
         let modes = eigenmodes::modes(&full, &b, &j, &spectrum);
+        let mut growing = spectrum
+            .iter()
+            .enumerate()
+            .filter(|&(_, value)| value.re > STABILITY_TOLERANCE);
+        if saddles.len() < MAX_SADDLES
+            && let Some((index, eigenvalue)) = growing.next()
+            && eigenvalue.im == 0.
+            && growing.next().is_none()
+            && let Some(mode) = &modes[index]
+        {
+            saddles.push(Saddle {
+                point: clean.clone(),
+                direction: V::from_vec(mode.real.clone()),
+            });
+        }
         evidence.push(json!({
             "point": clean.as_slice(),
             "residual": error,
             "stability": class,
             "spectrum": spectrum.iter().map(|z| [z.re,z.im]).collect::<Vec<_>>(),
+            "speciesResponses": perturbations::responses(s, &b, &full, alpha),
             "schurBasis": subspaces.column_iter().map(|c| c.as_slice().to_vec()).collect::<Vec<_>>(),
-            "eigenmodes": modes,
+            "eigenmodes": modes.iter().map(|mode| mode.as_ref().map(eigenmodes::Mode::evidence)).collect::<Vec<_>>(),
         }));
         roots.push(clean);
         class == "stable"
@@ -222,16 +276,18 @@ pub fn search(s: &RunSpec, channels: &[Channel]) -> Result<Value, String> {
         }
     }
     let mut found_stable = false;
+    let mut saddles = Vec::new();
     for x in &guesses {
-        found_stable |= try_start(x.clone());
+        found_stable |= try_start(x.clone(), &mut saddles);
     }
     if !found_stable {
         found_stable = guesses.into_iter().any(|x| {
-            let relaxed = relax(x.map(|value| value.max(0.)), &drift, &jac);
-            relaxed != x && try_start(project(&relaxed))
+            let relaxed = relax(x.map(|value| value.max(0.)), &b, &drift, &jac, 256);
+            relaxed != x && try_start(project(&relaxed), &mut saddles)
         });
     }
     if !found_stable {
+        let budget = (1024 / rank).min(256);
         for axis in b.column_iter() {
             // Perturb in both directions so symmetric starts can reach distinct basins.
             let scale = base
@@ -244,12 +300,28 @@ pub fn search(s: &RunSpec, channels: &[Channel]) -> Result<Value, String> {
                 let direction = axis * (sign * scale);
                 let x = &base + &direction * feasible_step(&base, &direction);
                 if x != base {
-                    let relaxed = relax(x, &drift, &jac);
-                    found_stable |= try_start(project(&relaxed));
+                    let relaxed = relax(x, &b, &drift, &jac, budget);
+                    found_stable |= try_start(project(&relaxed), &mut saddles);
                 }
             }
             if found_stable {
                 break;
+            }
+        }
+    }
+    // A saddle with one growing direction can border two distinct attractors.
+    // Explore both sides even when the initial guesses already found a stable root.
+    for index in 0..MAX_SADDLES {
+        let Some(Saddle { point, direction }) = saddles.get(index).cloned() else {
+            break;
+        };
+        let scale = point.amax().max(1.);
+        for sign in [-1., 1.] {
+            let offset = &direction * (sign * scale);
+            let x = &point + &offset * (0.25 * feasible_step(&point, &offset));
+            if x != point {
+                let relaxed = relax(x, &b, &drift, &jac, 256);
+                try_start(project(&relaxed), &mut saddles);
             }
         }
     }

@@ -1,13 +1,28 @@
 <script lang="ts">
   import { reading, residual } from './result-format'
+  import {
+    isGrowingMode,
+    speciesResponseLabel,
+    type Eigenmode,
+    type SpeciesResponse,
+  } from './steady-results'
 
-  type Mode = { real: number[]; imaginary: number[]; residual: number }
   let {
     ids,
     spectrum,
     modes,
-  }: { ids: string[]; spectrum: [number, number][]; modes?: (Mode | null)[] } = $props()
-  let selected = $state(0)
+    responses,
+  }: {
+    ids: string[]
+    spectrum: [number, number][]
+    modes?: (Eigenmode | null)[]
+    responses?: SpeciesResponse[]
+  } = $props()
+  let selectedMode = $state<number>()
+  const selected = $derived(
+    selectedMode ??
+      Math.max(0, spectrum.findIndex(([real]) => isGrowingMode(real))),
+  )
   const mode = $derived(modes?.[selected])
 </script>
 
@@ -29,40 +44,54 @@
               <button
                 class="data-row-button"
                 aria-pressed={selected === i}
-                onclick={() => (selected = i)}
+                onclick={() => (selectedMode = i)}
               >
                 Mode {i + 1}
               </button>
             </th>
-            <td class="numeric" title={String(real)}>{reading(real)}</td>
+            <td class="numeric" title={String(real)}>
+              {reading(real)}
+              {#if isGrowingMode(real)}<small class="growing-label">Growing</small>{/if}
+            </td>
             <td class="numeric" title={String(imaginary)}>{reading(imaginary)}</td>
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
-  {#if mode}
+  {#if mode || responses}
     <div class="data-view">
-      <div class="data-toolbar">
-        <h3>Eigenvector · mode {selected + 1}</h3>
-        <span class="data-muted">Residual {residual(mode.residual)} s⁻¹</span>
-      </div>
+      {#if mode}
+        <div class="data-toolbar">
+          <h3>Eigenvector · mode {selected + 1}</h3>
+          <span class="data-muted">Residual {residual(mode.residual)} s⁻¹</span>
+        </div>
+      {:else}
+        <p class="data-muted">An independent eigenvector was unavailable for mode {selected + 1}.</p>
+      {/if}
       <div class="data-table" data-scroll>
-        <table aria-label="Eigenvector components">
+        <table aria-label={mode ? 'Eigenvector components' : 'One-species responses'}>
           <thead>
-            <tr
-              ><th scope="col">Species</th><th scope="col" class="numeric">Real</th><th
-                scope="col"
-                class="numeric">Imaginary</th
-              ></tr
-            >
+            <tr>
+              <th scope="col">Species</th>
+              {#if mode}
+                <th scope="col" class="numeric">Real</th>
+                <th scope="col" class="numeric">Imaginary</th>
+              {/if}
+              {#if responses}<th scope="col">One-species response</th>{/if}
+            </tr>
           </thead>
           <tbody>
             {#each ids as id, i}
               <tr>
                 <th scope="row">{id}</th>
-                <td class="numeric" title={String(mode.real[i])}>{reading(mode.real[i])}</td>
-                <td class="numeric" title={String(mode.imaginary[i])}>{reading(mode.imaginary[i])}</td>
+                {#if mode}
+                  <td class="numeric" title={String(mode.real[i])}>{reading(mode.real[i])}</td>
+                  <td class="numeric" title={String(mode.imaginary[i])}>{reading(mode.imaginary[i])}</td>
+                {/if}
+                {#if responses}
+                  <td data-response={responses[i]}>{speciesResponseLabel[responses[i]]}</td>
+                {/if}
               </tr>
             {/each}
           </tbody>
@@ -80,5 +109,13 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
     align-items: start;
     gap: 12px;
+  }
+  .growing-label {
+    margin-inline-start: 4px;
+    color: #f5c69c;
+    white-space: nowrap;
+  }
+  [data-response='leaves'] {
+    color: var(--danger);
   }
 </style>

@@ -48,6 +48,8 @@ jobs:
       EMERGENS_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update

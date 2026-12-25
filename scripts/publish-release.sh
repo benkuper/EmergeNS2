@@ -95,7 +95,7 @@ checksums=()
   echo
   echo '| Platform | Download | SHA-256 |'
   echo '| --- | --- | --- |'
-  echo '| Web | [Open the workbench](https://benkuper.github.io/EmergeNS2/) | |'
+  echo '| Web | [Open the workbench](https://deniskup.github.io/EmergeNS2/) | |'
   while IFS='|' read -r platform label file; do
     printf '| %s | [%s](%s/%s) | [Checksum](%s/%s.sha256) |\n' \
       "$platform" "$label" "$url" "$file" "$url" "$file"
@@ -112,13 +112,22 @@ DOWNLOADS
 
 sha256sum --strict --check -- "${checksums[@]}"
 
+append_changelog() {
+  local changelog
+  changelog=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+    -f "tag_name=$tag" --jq '.body')
+  printf '\n\n## Changelog\n\n%s\n' "$changelog" >> "$notes"
+}
+
 if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft'); then
   if [[ "$draft" == true ]]; then
+    append_changelog
     gh release upload "$tag" --clobber "${assets[@]}"
     gh release edit "$tag" --verify-tag --draft=false --prerelease=false --title "$title" --notes-file "$notes"
   else
     echo "Release $tag is already published"
   fi
 else
+  append_changelog
   gh release create "$tag" --verify-tag --prerelease=false --title "$title" --notes-file "$notes" "${assets[@]}"
 fi

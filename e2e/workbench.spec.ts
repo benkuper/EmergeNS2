@@ -14,7 +14,7 @@ test('static shell with no API', async ({ page }) => {
 
 test('New starts a fresh local project after confirmation', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const header = page.getByRole('banner')
   const newButton = header.getByRole('button', { name: 'New', exact: true })
   await expect(newButton.locator('xpath=following-sibling::*[1]')).toHaveAccessibleName('Open')
@@ -36,7 +36,7 @@ test('New starts a fresh local project after confirmation', async ({ page }) => 
   await expect(page.getByText('No reactions', { exact: true })).toBeVisible()
   await expect(page.getByText('No recorded runs', { exact: true })).toBeVisible()
   await expect(header.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await expect(page.getByText('No reactions', { exact: true })).toBeVisible()
   await expect(page.getByText('No recorded runs', { exact: true })).toBeVisible()
@@ -44,7 +44,7 @@ test('New starts a fresh local project after confirmation', async ({ page }) => 
 
 test('dock and restore a panel, then reopen the inspector', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const simulator = page.locator('[data-panel="simulation"]')
   const simulationTab = page.getByRole('tab', { name: 'Simulation', exact: true })
   const runTabs = page.locator('.dv-groupview').filter({ has: simulationTab }).getByRole('tab')
@@ -137,7 +137,7 @@ test('species rows edit starts and colors and show recorded concentrations and f
   page,
 }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const start = page.getByRole('spinbutton', { name: 'Starting concentration for A' })
   const concentration = page.getByLabel('Concentration of A', { exact: true })
   await expect(start).toHaveValue('10.000')
@@ -155,7 +155,7 @@ test('species rows edit starts and colors and show recorded concentrations and f
   await expect(hex).toBeVisible()
   await hex.fill('#3377bb')
   await hex.press('Enter')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: 'Color for A', exact: true }).click()
   await expect(hex).toHaveValue('#3377bb')
@@ -168,7 +168,7 @@ test('species rows edit starts and colors and show recorded concentrations and f
 
 test('a long species list scrolls inside its docked panel', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.getByRole('tab', { name: 'Generation', exact: true }).click()
   await page.getByLabel('Entity count').fill('12')
   await page.getByRole('button', { name: 'Generate', exact: true }).click()
@@ -191,7 +191,7 @@ test('a long species list scrolls inside its docked panel', async ({ page }) => 
 test('compact workspace follows selection into the inspector', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await expect(page.locator('.dv-groupview')).toHaveCount(1)
   await page.getByRole('button', { name: 'Add panel' }).click()
   await page
@@ -218,7 +218,7 @@ test('compact workspace follows selection into the inspector', async ({ page }) 
 
 test('build reaction sides by choosing and dragging species', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const species = page.getByRole('tabpanel', { name: 'Entities', exact: true })
   const reactions = page.getByRole('tabpanel', { name: 'Reactions', exact: true })
   const reactants = page.getByRole('group', { name: 'Reactants', exact: true })
@@ -242,7 +242,7 @@ test('build reaction sides by choosing and dragging species', async ({ page }) =
   await expect(products.getByText('Environment')).toBeVisible()
   await page.getByRole('button', { name: 'Redo', exact: true }).click()
   await expect(removeProduct).toBeVisible()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await expect(reactions.getByRole('button', { name: 'A + A ⇌ B', exact: true })).toBeVisible()
 })
@@ -252,7 +252,7 @@ test('Save JSON shortcuts download the project when the picker is unavailable', 
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }),
   )
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const start = page.getByRole('spinbutton', { name: 'Starting concentration for A' })
   for (const shortcut of ['Control+Alt+s', 'Control+Shift+S']) {
     const saved = page.waitForEvent('download')
@@ -274,7 +274,7 @@ test('Ctrl+Alt+S opens the Save JSON picker while an editor has focus', async ({
     })
   })
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.getByRole('spinbutton', { name: 'Starting concentration for A' }).press('Control+Alt+s')
   await expect
     .poll(() =>
@@ -289,7 +289,7 @@ test('Ctrl+Alt+S opens the Save JSON picker while an editor has focus', async ({
 
 test('reaction equations replace custom names from older projects', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const spec = JSON.parse(await readFile('fixtures/decay.json', 'utf8'))
   await page.locator('input[accept*=".emergens"]').setInputFiles({
     name: 'named-reaction.json',
@@ -313,7 +313,7 @@ test('reaction equations replace custom names from older projects', async ({ pag
 
 test('delete and redo across the independent managers', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const expectManager = (name: string) =>
     expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible()
   await expectManager('Entities')
@@ -364,7 +364,7 @@ test('delete and redo across the independent managers', async ({ page }) => {
 
 test('Shift-click selects contiguous rows and deletes the range in one edit', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const species = page.getByRole('tabpanel', { name: 'Entities', exact: true })
   const reactions = page.getByRole('tabpanel', { name: 'Reactions', exact: true })
   const runs = page.getByRole('tabpanel', { name: 'Runs', exact: true })
@@ -441,7 +441,7 @@ test('select all follows the active entity or reaction selection and preserves t
   page,
 }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const species = page.getByRole('tabpanel', { name: 'Entities', exact: true })
   const reactions = page.getByRole('tabpanel', { name: 'Reactions', exact: true })
   const inspector = page.getByRole('tabpanel', { name: 'Inspector', exact: true })
@@ -474,7 +474,7 @@ test('one inspector applies mixed entity and reaction fields to the full selecti
   page,
 }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const inspector = page.getByRole('tabpanel', { name: 'Inspector', exact: true })
   const row = (id: string) => page.locator(`[data-delete-id="${id}"] > .row`)
 
@@ -537,7 +537,7 @@ test('run inclusion persists and filters recipes while preserving the editable m
   page,
 }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const inspector = page.getByRole('tabpanel', { name: 'Inspector', exact: true })
   const item = (id: string) => page.locator(`[data-delete-id="${id}"]`)
   const toggle = (id: string) => item(id).getByRole('button', { name: /^Include / })
@@ -590,7 +590,7 @@ test('run inclusion persists and filters recipes while preserving the editable m
   expect(firstModel.species.map(({ id }: { id: string }) => id)).toEqual(['A'])
   expect(firstModel.reactions).toEqual([])
 
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await expect(toggle('B')).toHaveAttribute('aria-pressed', 'false')
   await expect(toggle('r1')).toHaveAttribute('aria-pressed', 'false')
@@ -604,7 +604,7 @@ test('run inclusion persists and filters recipes while preserving the editable m
 
 test('species IDs and item names survive draft and archive restore', async ({ page }, info) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const species = page.getByRole('tabpanel', { name: 'Entities', exact: true })
   const reactions = page.getByRole('tabpanel', { name: 'Reactions', exact: true })
   const runs = page.getByRole('tabpanel', { name: 'Runs', exact: true })
@@ -675,7 +675,7 @@ test('species IDs and item names survive draft and archive restore', async ({ pa
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(feeds.locator('.row b')).toHaveText(['First dose', 'Second dose'])
 
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await expect(species.getByText('Feedstock', { exact: true })).toBeVisible()
   await expect(species.getByText('Starting material')).toBeVisible()

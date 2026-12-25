@@ -5,7 +5,7 @@
   },
   "EN-02": {
     "done": true,
-    "note": "Static root and subdirectory tests passed. The [GitHub Pages workbench](https://benkuper.github.io/EmergeNS2/workbench/) ran a local simulation without API traffic."
+    "note": "Static root and subdirectory tests passed. The [GitHub Pages workbench](https://deniskup.github.io/EmergeNS2/workbench/) ran a local simulation without API traffic."
   },
   "EN-03": {
     "done": true,
@@ -117,11 +117,11 @@
   },
   "EN-30": {
     "done": true,
-    "note": "Digest rejection and fuel-limited mean checked. [CI](https://github.com/benkuper/EmergeNS2/actions/runs/51620424480) ran Z3 and msolve in a network-disabled, read-only container."
+    "note": "Digest rejection and fuel-limited mean checked. [CI](https://github.com/deniskup/EmergeNS2/actions/runs/51620424480) ran Z3 and msolve in a network-disabled, read-only container."
   },
   "EN-31": {
     "done": true,
-    "note": "Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/benkuper/EmergeNS2/actions/runs/51618943513)."
+    "note": "Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/deniskup/EmergeNS2/actions/runs/51618943513)."
   },
   "EN-32": {
     "done": true,

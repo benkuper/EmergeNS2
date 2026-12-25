@@ -17,7 +17,7 @@ test('PAC discovery falls back to the exact browser search when Z3 cannot load',
   })
   const { spec }: { spec: RunSpec } = JSON.parse(readFileSync('fixtures/discover-request.json', 'utf8'))
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles(file('fallback-pac.json', spec))
   await page.getByRole('button', { name: 'PAC', exact: true }).click()
   await expect(page.getByRole('region', { name: 'PAC results' })).toContainText('1 PAC found.')
@@ -37,7 +37,7 @@ test('Pages runs bounded PAC verification locally without downloading Z3 at star
   const requests: string[] = []
   page.context().on('request', (request) => requests.push(new URL(request.url()).pathname))
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await expect(page.getByRole('list', { name: 'Feature availability' })).toContainText('Z3 optimized')
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
   await page.locator('input[accept*=".emergens"]').setInputFiles(file('two-step-pac.json', spec))
@@ -106,7 +106,7 @@ test('Pages discovers minimal supports and checks joint PACs and exact CAC grids
   spec.model.reactions.push({ id: 'r2', left: ['B'], right: ['B', 'B'], rate: 1, reverse: 0 })
 
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles(file('grid-cac.json', spec))
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await page.getByLabel('Analysis method').selectOption('cores')
@@ -144,7 +144,7 @@ test('Pages discovers minimal supports and checks joint PACs and exact CAC grids
 
 test('Pages finishes a local escape ensemble larger than one Wasm request', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await page.getByLabel('Analysis method').selectOption('escape')
   await page.getByLabel('Boundary · µM').fill('0')
@@ -155,7 +155,7 @@ test('Pages finishes a local escape ensemble larger than one Wasm request', asyn
   const trials = page.getByRole('table', { name: 'Escape trial results' })
   await expect(trials.getByText('Censored', { exact: true })).toHaveCount(130)
   await expect(page.getByRole('button', { name: 'Download evidence', exact: true })).toHaveCount(0)
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await expect(page.getByLabel('Analysis method')).toHaveValue('escape')
@@ -167,7 +167,7 @@ test('cancelling an escape ensemble retains its completed batch counts', async (
   const spec: RunSpec = JSON.parse(readFileSync('fixtures/decay.json', 'utf8'))
   Object.assign(spec, { duration: 4, step: 0.000025, every: 4000 })
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles(file('slow-escape.json', spec))
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await page.getByLabel('Analysis method').selectOption('escape')

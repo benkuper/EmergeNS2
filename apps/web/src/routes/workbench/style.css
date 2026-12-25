@@ -56,6 +56,7 @@
 }
 .app-header {
   flex: none;
+  flex-wrap: wrap;
   min-height: 49px;
   gap: 10px;
   padding: 8px 13px;
@@ -97,11 +98,11 @@
   margin-inline: 5px;
   background: var(--line);
 }
-.app-header small {
-  margin-left: 4px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.app-header .save-status {
+  flex: 0 0 12ch;
+  margin-inline-start: auto;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .workbench .brand {
@@ -200,6 +201,12 @@
   color: var(--bg);
   border-color: transparent;
 }
+.workbench .live-run-button[aria-pressed='true'] {
+  color: #f5d365;
+  border-color: currentColor;
+  background: var(--raised);
+}
+
 .workbench :is(.primary, .run-button):hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: transparent;
@@ -1022,6 +1029,47 @@
   color: var(--danger);
   margin-top: 2px;
 }
+.workbench .simulation-methods {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.workbench .simulation-methods button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: stretch;
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  gap: 4px;
+  padding: 2px 3px;
+  font-size: 12px;
+  line-height: 1.2;
+  background: transparent;
+  border-color: transparent;
+}
+.workbench .simulation-methods button svg {
+  flex: none;
+}
+.workbench .simulation-methods button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workbench .simulation-methods button:hover,
+.workbench .simulation-methods button[aria-pressed='true'] {
+  background: var(--accent-bg);
+  color: var(--accent-hover);
+}
+.workbench .simulation-methods button[aria-pressed='true'] {
+  border-color: var(--line);
+}
 .workbench .simulation-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1094,11 +1142,6 @@
   background: #372b20;
   color: #f5c69c;
 }
-.workbench .lab-review {
-  margin: 5px 5px 0;
-  max-height: 40dvh;
-  overflow: auto;
-}
 @supports selector(::details-content) {
   .workbench .panel-content details::details-content {
     interpolate-size: allow-keywords;
@@ -1148,9 +1191,6 @@
 }
 .workbench .analysis-toolbar {
   align-items: flex-end;
-}
-.workbench .data-card.lab-review {
-  margin: 6px 12px 0;
 }
 .workbench .data-toolbar > :is(h2, h3, div:first-child, .data-field) {
   min-width: 0;
@@ -1334,9 +1374,6 @@
   .header-actions progress {
     display: none;
   }
-  .app-header {
-    flex-wrap: wrap;
-  }
   .workbench .header-actions {
     margin-inline-start: auto;
     flex: 0 1 auto;
@@ -1386,7 +1423,6 @@
   }
 }
 @media (max-width: 350px) {
-  .app-header small,
   .header-separator {
     display: none;
   }

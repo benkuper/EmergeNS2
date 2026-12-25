@@ -9,6 +9,7 @@
     Table2,
     Unlink2,
   } from '@lucide/svelte'
+  import { untrack } from 'svelte'
   import type { ResultManifest } from '@core/contracts/types'
   import type uPlot from 'uplot'
   import { colorSwatches } from './species-colors'
@@ -21,11 +22,13 @@
 
   let {
     run,
+    live = false,
     colors,
     search,
     onSearch,
   }: {
     run: ResultManifest
+    live?: boolean
     colors: Record<string, string>
     search: CoreSearch | undefined
     onSearch: (report: CoreSearch) => void
@@ -45,13 +48,22 @@
   const unicolor = $derived(racPalette.value === 'unicolor')
   const hiddenSpecies = editorPreference<string[]>('result-hidden-species', [])
   const hiddenCores = editorPreference<string[]>('result-hidden-cores', [])
-  const time = $derived(traceTime(racsId, run.t))
+  const firstTime = $derived(run.t[0])
+  const lastTime = $derived(run.t.at(-1)!)
+  const time = $derived(traceTime(racsId, [firstTime, lastTime]))
+  let lastActivity = $state.raw<{ report: CoreSearch; times: number[] }>()
+  const activity = $derived(search ? { report: search, times: run.t } : lastActivity)
+  const activityReport = $derived(activity?.report)
+  const activityTimes = $derived(activity?.times ?? run.t)
+  $effect(() => {
+    if (search) lastActivity = { report: search, times: run.t }
+  })
   let error = $state('')
   let stopped = $state(false)
   let attempt = $state(0)
   let stopSearch: (() => void) | undefined
   let realized = $derived(
-    search?.cores.flatMap((core, i) => {
+    activityReport?.cores.flatMap((core, i) => {
       if (!core.activity) return []
       const first = core.activity.find(([_, value]) => value !== null && value > 0)?.[0]
       if (first === undefined) return []
@@ -60,8 +72,15 @@
     }) ?? [],
   )
   let concentrationData = $derived<uPlot.AlignedData>([run.t, ...run.values])
+  const speciesSignature = $derived(
+    JSON.stringify(run.spec.model.species.map(({ id, name }) => [id, name])),
+  )
+  const species = $derived.by(() => {
+    speciesSignature
+    return untrack(() => run.spec.model.species)
+  })
   let concentrationSeries = $derived(
-    run.spec.model.species.map((species, i) => ({
+    species.map((species, i) => ({
       ...curveStyle,
       label: species.name,
       stroke: colors[species.id] ?? colorSwatches[i % colorSwatches.length],
@@ -69,7 +88,7 @@
     })),
   )
   const activityValues = $derived(realized.map((core) => core.activity.map(([, value]) => value)))
-  const activityData = $derived<uPlot.AlignedData>([run.t, ...activityValues])
+  const activityData = $derived<uPlot.AlignedData>([activityTimes, ...activityValues])
   let activitySeries = $derived(
     realized.map((core, i) => ({
       ...curveStyle,
@@ -78,7 +97,7 @@
       width: 1.7,
     })),
   )
-  const speciesKeys = $derived(run.spec.model.species.map((species) => species.id))
+  const speciesKeys = $derived(species.map(({ id }) => id))
   const coreKeys = $derived(
     realized.map((core) => JSON.stringify([[...core.species].sort(), [...core.reactions].sort()])),
   )
@@ -90,7 +109,7 @@
       values: activityValues[i],
     })),
   )
-  const hasRacPlot = $derived(realized.length > 0 && run.t.length > 1)
+  const hasRacPlot = $derived(realized.length > 0 && activityTimes.length > 1)
 
   $effect(() => time.motion.stop)
 
@@ -105,14 +124,17 @@
       controller.abort()
       stopped = true
     }
-    searchCores(snapshot.spec, controller.signal, { run: snapshot })
-      .then((report) => {
-        if (!controller.signal.aborted) onSearch(report)
-      })
-      .catch((reason: Error) => {
-        if (!controller.signal.aborted) error = reason.message
-      })
+    const timer = setTimeout(() => {
+      searchCores(snapshot.spec, controller.signal, { run: snapshot })
+        .then((report) => {
+          if (!controller.signal.aborted) onSearch(report)
+        })
+        .catch((reason: Error) => {
+          if (!controller.signal.aborted) error = reason.message
+        })
+    }, live ? 250 : 0)
     return () => {
+      clearTimeout(timer)
       stopSearch = undefined
       controller.abort()
     }
@@ -216,7 +238,7 @@
       {:else if stopped}
         <p role="status">Core activity check stopped.</p>
         <button onclick={() => (attempt += 1)}>Check core activity</button>
-      {:else if !search}
+      {:else if !activityReport}
         <p role="status">Checking core activity in recorded samples…</p>
         <button onclick={() => stopSearch?.()}>Stop core activity check</button>
       {:else if realized.length}
@@ -224,7 +246,7 @@
           <figure class="activity" aria-label="RAC activity graph">
             {#if gradient}
               <RacGradient
-                times={run.t}
+                times={activityTimes}
                 cores={gradientCores}
                 {time}
                 hidden={hiddenCores}
@@ -270,15 +292,15 @@
             </tbody>
           </table>
         </div>
-      {:else if search.cores.length}
+      {:else if activityReport.cores.length}
         <p>
-          {search.cores.length === 1 ? '1 PAC checked.' : search.cores.length + ' PACs checked.'}
+          {activityReport.cores.length === 1 ? '1 PAC checked.' : activityReport.cores.length + ' PACs checked.'}
           No recorded sample had positive net production for every species in a core.
         </p>
       {:else}
         <p>No candidate cores were found within the search bounds.</p>
       {/if}
-      {#if search?.truncated}<p role="status">
+      {#if activityReport?.truncated}<p role="status">
           The core search reached its limit. Results are partial.
         </p>{/if}
     </div>

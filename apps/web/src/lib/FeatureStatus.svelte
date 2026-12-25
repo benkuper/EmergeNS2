@@ -59,14 +59,16 @@
 <ul class="feature-statuses" role="list" aria-label="Feature availability">
   {@render chip(
     'Simulation',
-    hasSpecies && (!overOutput || labRun) ? 'available' : 'unavailable',
+    lab === undefined ? 'checking' : hasSpecies && (!overOutput || labRun) ? 'available' : 'unavailable',
     !hasSpecies
       ? 'Add species'
-      : overOutput
-        ? labRun
+      : lab === undefined
+        ? 'Checking…'
+        : labRun
           ? 'Run on Lab'
-          : 'Reduce recorded samples'
-        : 'On this device',
+          : overOutput
+            ? 'Reduce recorded samples'
+            : 'On this device',
     localRunHelp,
   )}
   {@render chip(

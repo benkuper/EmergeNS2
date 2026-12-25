@@ -55,7 +55,7 @@ test('one click runs a native search and still shows the numerical analysis', as
   spec.model.species[0].initial = 0.8
   spec.model.species[1].initial = 0.2
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles({
     name: 'conserved-roots.json',
     mimeType: 'application/json',
@@ -75,7 +75,7 @@ test('one click runs a native search and still shows the numerical analysis', as
   await expect(result.getByText('Use as starting levels')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Lab research' })).toHaveCount(0)
   await expect(page.getByLabel('Research access token')).toHaveCount(0)
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await expect(result).toContainText('3 roots found')
@@ -102,15 +102,17 @@ test('one click falls back through the lab study to the browser', async ({ page 
   expect(methods).toEqual(['polynomial', 'steady'])
 })
 
-test('Run uses the browser for routine work and the lab for longer simulations', async ({ page }) => {
+test('Run automatically uses the lab for routine simulations', async ({ page }) => {
   await connectLab(page)
   const completedAt = '2026-12-25T13:32:00Z'
   const submissions: RunSpec[] = []
+  let rejectSubmission = false
   await page.route('**/api/v1/jobs**', (route) => {
     expect(route.request().headers().authorization).toBeUndefined()
     if (route.request().method() === 'POST') {
+      if (rejectSubmission) return route.fulfill({ status: 503 })
       submissions.push(route.request().postDataJSON())
-      return route.fulfill({ json: { id: `long-run-${submissions.length}` } })
+      return route.fulfill({ json: { id: `lab-run-${submissions.length}` } })
     }
     if (route.request().url().endsWith('/result')) {
       const spec = submissions[0]
@@ -131,17 +133,15 @@ test('Run uses the browser for routine work and the lab for longer simulations',
 
   await page.goto('./workbench/')
   const run = page.getByRole('button', { name: 'Run', exact: true })
+  await expect(page.getByLabel('Run location')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Lab run', exact: true })).toHaveCount(0)
+  const labOptions = page.getByRole('button', { name: 'Lab options', exact: true })
+  await expect(labOptions).toHaveAttribute('aria-expanded', 'false')
   await run.click()
-  await expect(page.locator('.uplot')).toBeVisible()
-  expect(submissions).toHaveLength(0)
-
-  await page.getByLabel('Duration · s').fill('1200')
-  await page.getByLabel('Step · s', { exact: true }).fill('0.001')
-  await page.getByLabel('Steps per sample').fill('1000')
-  await run.click()
-  await expect(page.getByText('Job long-run-1')).toBeVisible()
+  await labOptions.click()
+  await expect(page.getByText('Job lab-run-1')).toBeVisible()
   await page.getByRole('tab', { name: 'Runs', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Runs · 2', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Runs · 1', exact: true })).toBeVisible()
   const time = await page.evaluate((date) => {
     const time = new Date(date)
     return [time.getHours(), time.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':')
@@ -158,10 +158,19 @@ test('Run uses the browser for routine work and the lab for longer simulations',
   const repeatedLabel = `Run ${revision}.2 - ${time}`
   await expect(options.first()).toHaveText(repeatedLabel)
   await expect(options.nth(1)).toHaveText(label)
+  await page.getByRole('tab', { name: 'Simulation', exact: true }).click()
+  if ((await labOptions.getAttribute('aria-expanded')) === 'false') await labOptions.click()
   const reconnect = page.getByRole('button', { name: 'Reconnect', exact: true })
   await reconnect.click()
   await expect(reconnect).toBeEnabled()
-  await expect(options).toHaveCount(3)
+  await expect(options).toHaveCount(2)
   await expect(options.first()).toHaveText(repeatedLabel)
-  expect(submissions.map((spec) => spec.duration)).toEqual([1200, 1200])
+  expect(submissions).toHaveLength(2)
+
+  rejectSubmission = true
+  await run.click()
+  await expect(
+    page.getByText('Completed on this device after the lab could not complete the run.'),
+  ).toBeVisible()
+  await expect(options).toHaveCount(3)
 })

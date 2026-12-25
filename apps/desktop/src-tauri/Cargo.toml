@@ -10,17 +10,20 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 open = "5"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
-tokio = { version = "1", features = ["net"] }
+tokio = { version = "1", features = ["fs", "io-util", "net"] }
 api = { path = "../../../services/api", optional = true }
 lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz", "optimization"], optional = true }
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio"], optional = true }
 tar = { version = "0.4", optional = true }
-tempfile = { version = "3", optional = true }
-uuid = { version = "1", features = ["v4"], optional = true }
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
@@ -28,7 +31,7 @@ windows-core = "0.62"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [features]
-local-lab = ["dep:api", "dep:lzma-rust2", "dep:sqlx", "dep:tar", "dep:tempfile", "dep:uuid", "tokio/signal", "tokio/time"]
+local-lab = ["dep:api", "dep:lzma-rust2", "dep:sqlx", "dep:tar", "tokio/signal", "tokio/time"]
 
 [profile.release]
 lto = "thin"

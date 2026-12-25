@@ -4,12 +4,12 @@ test('local save status shows the latest successful save time', async ({ page })
   const firstSave = new Date('2026-01-02T03:04:05Z')
   await page.clock.setFixedTime(firstSave)
   await page.goto('./workbench/')
-  const time = page.getByText('Saved locally').locator('time')
+  const time = page.getByText(/^Saved \d{2}:\d{2}$/).locator('time')
   await expect(time).toHaveAttribute('datetime', firstSave.toISOString())
-  await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/)
+  await expect(time).toHaveText(/^\d{2}:\d{2}$/)
   const firstTime = await time.textContent()
 
-  const secondSave = new Date('2026-01-02T03:04:16Z')
+  const secondSave = new Date('2026-01-02T03:05:16Z')
   await page.clock.setFixedTime(secondSave)
   await page.getByRole('spinbutton', { name: 'Starting concentration for A' }).fill('12')
   await expect(time).toHaveAttribute('datetime', secondSave.toISOString())
@@ -18,7 +18,7 @@ test('local save status shows the latest successful save time', async ({ page })
 
 test('reload restores docked panels, subpanels, and expanded sections', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const reactions = page.getByRole('tab', { name: 'Reactions', exact: true })
   const studies = page.getByRole('tab', { name: 'Studies', exact: true })
   const model = page.getByRole('tab', { name: 'Model', exact: true })
@@ -49,14 +49,14 @@ test('reload restores docked panels, subpanels, and expanded sections', async ({
 
 test('recorded core activity survives reload without another search', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles('fixtures/autocatalysis.json')
   await expect(page.getByLabel('Starting concentration for A')).toHaveValue('2.000')
   await page.getByRole('button', { name: 'Run', exact: true }).click()
 
   const activity = page.getByRole('figure', { name: 'RAC activity graph' })
   await expect(activity.getByRole('button', { name: 'Core 1', exact: true })).toBeVisible()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
 
   const workers: string[] = []
   page.on('worker', (worker) => workers.push(worker.url()))
@@ -67,7 +67,7 @@ test('recorded core activity survives reload without another search', async ({ p
 
 test('large run survives draft restore', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.getByRole('tab', { name: 'Generation', exact: true }).click()
   await page.getByLabel('Entity count').fill('64')
   await page.getByRole('button', { name: 'Generate', exact: true }).click()
@@ -116,7 +116,7 @@ test('large run survives draft restore', async ({ page }) => {
   await expect(provider).toBeHidden()
   await summary.getByText('Run provenance', { exact: true }).click()
   await expect(provider).toBeVisible()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: 'Runs', exact: true }).click()
   await expect(page.getByText('Runs · 1')).toBeVisible()

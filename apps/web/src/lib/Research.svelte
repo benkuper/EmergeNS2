@@ -8,7 +8,12 @@
   import { escapeAnalysisLimitSeconds, maxEscapeTrials, type EscapeProgress } from './escape-ensemble'
   import { localAnalysisLimitSeconds, supportsNativeAnalysis, type LabCapabilities } from './provider'
   import { submitResearchJob } from './research-jobs'
-  import { mergeSteadyRoots, polynomialRoots, type SteadyRoot } from './steady-results'
+  import {
+    mergeSteadyRoots,
+    polynomialRoots,
+    steadyModelSignature,
+    type SteadyRoot,
+  } from './steady-results'
   import SteadyResults from './SteadyResults.svelte'
   import CoreResults from './CoreResults.svelte'
   import EscapeHistogram from './EscapeHistogram.svelte'
@@ -112,6 +117,16 @@
           : 'Path result',
   )
   const canRestart = $derived(result?.submittedModel === JSON.stringify(spec.model))
+  const steadyModel = $derived(evidence && 'roots' in evidence ? report?.spec.model : undefined)
+  const canApplySteadyRoot = $derived(
+    !!steadyModel && steadyModelSignature(steadyModel) === steadyModelSignature(spec.model),
+  )
+  const earlierSnapshot = $derived(
+    steadyModel
+      ? !canApplySteadyRoot ||
+          steadyModel.species.some(({ initial }, i) => initial !== spec.model.species[i]?.initial)
+      : !canRestart,
+  )
   onDestroy(() => analysis?.abort())
 
   function analyzeLocally(
@@ -438,7 +453,7 @@
         <div>
           <h2>{resultTitle}</h2>
           <p class="data-muted">
-            Model revision {report.spec.model.revision}{#if !canRestart} · Earlier model snapshot{/if}
+            Model revision {report.spec.model.revision}{#if earlierSnapshot} · Earlier model snapshot{/if}
           </p>
         </div>
         <div class="data-actions">
@@ -460,7 +475,12 @@
         </div>
       </header>
       {#if 'roots' in evidence}
-        <SteadyResults {evidence} species={report.spec.model.species} {canRestart} {restart} />
+        <SteadyResults
+          {evidence}
+          species={report.spec.model.species}
+          canRestart={canApplySteadyRoot}
+          {restart}
+        />
         {#if report.spec.model.species.filter((item: RunSpec['model']['species'][number]) => !item.fixed).length === 1}
           <details class="data-disclosure" {@attach rememberDisclosure('steady-state-solver-exports')}>
             <summary>Solver exports</summary>

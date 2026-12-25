@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { sveltekit } from '@sveltejs/kit/vite'
@@ -6,6 +6,36 @@ import { defineConfig, normalizePath, type Plugin } from 'vite'
 
 const repo = new URL('../../', import.meta.url)
 const rootPath = (path: string) => normalizePath(fileURLToPath(new URL(path, repo)))
+
+function git(...args: string[]) {
+  try {
+    return execFileSync('git', args, {
+      cwd: repo,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+  } catch {
+    return ''
+  }
+}
+
+const releaseTags = git(
+  'for-each-ref',
+  '--points-at=HEAD',
+  '--sort=-creatordate',
+  '--format=%(refname:short) %(creatordate:iso-strict)',
+  'refs/tags',
+)
+  .split('\n')
+  .map((line) => line.trim().split(' '))
+  .filter(([tag]) => /^v\d+\.\d+\.\d+(b\d+)?$/.test(tag))
+const requestedTag = process.env.EMERGENS_RELEASE_TAG
+const [releaseTag, releaseDate] =
+  releaseTags.find(([tag]) => tag === requestedTag) ??
+  releaseTags.find(([tag]) => !tag.includes('b')) ??
+  releaseTags[0] ??
+  []
+const revision = git('rev-parse', '--short', 'HEAD')
 const wasmAssets = ['mean.wasm', 'web_bindings.js', 'web_bindings_bg.wasm'].map((name) =>
   rootPath(`apps/web/src/lib/wasm/${name}`),
 )
@@ -116,6 +146,13 @@ function devLab(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(
+      requestedTag || releaseTag || (revision ? `dev-${revision}` : 'Development'),
+    ),
+    'import.meta.env.VITE_APP_RELEASE_DATE': JSON.stringify(releaseDate ?? ''),
+    'import.meta.env.VITE_APP_COMMIT_DATE': JSON.stringify(git('log', '-1', '--format=%cI')),
+  },
   plugins: [sveltekit(), devWasm(), devLab()],
   server: { fs: { allow: [rootPath('packages/extension-host')] } },
   worker: { format: 'es' },

@@ -4,7 +4,7 @@ test('edit, run and inspect; atomic script and observer', async ({ page }) => {
   await page.goto('./workbench/')
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const tab = (name: string) => page.getByRole('tab', { name, exact: true }).click()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await click('A ⇌ B')
   await page.getByRole('spinbutton', { name: 'Association rate', exact: true }).fill('0.5')
   await click('Run')

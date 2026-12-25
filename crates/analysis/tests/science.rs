@@ -170,6 +170,10 @@ fn roots_and_conservation() {
     let r = study(&s, p.clone());
     assert_eq!(r["rank"], 1);
     assert!((r["roots"][0]["point"][0].as_f64().unwrap() - 1.).abs() < 1e-8);
+    assert_eq!(
+        r["roots"][0]["speciesResponses"],
+        json!(["conserved", "conserved"])
+    );
     s.model.reactions[0].rate = 1e-10;
     s.model.reactions[0].reverse = 1e-10;
     assert_eq!(study(&s, p)["roots"][0]["stability"], "marginal")
@@ -209,6 +213,90 @@ fn steady_search_breaks_symmetry_to_find_stable_states() {
 }
 
 #[test]
+fn steady_search_finds_both_attractors_when_one_is_found_by_the_initial_guesses() {
+    let mut s = recipe();
+    s.model.species[0].initial = 0.9;
+    s.model.species.push(model::Species {
+        id: "B".into(),
+        initial: 0.1,
+        ..s.model.species[0].clone()
+    });
+    s.model.reactions = ["A", "B"]
+        .map(|id| Reaction {
+            id: format!("grow{id}"),
+            left: vec![id.into()],
+            right: vec![id.into(); 2],
+            rate: 1.,
+            reverse: 1.,
+        })
+        .into();
+    s.model.reactions.push(Reaction {
+        id: "compete".into(),
+        left: vec!["A".into(), "B".into()],
+        right: vec![],
+        rate: 2.,
+        reverse: 0.,
+    });
+
+    let report = study(&s, json!({"kind":"steady"}));
+    let roots = report["roots"].as_array().unwrap();
+    let stable: Vec<_> = roots
+        .iter()
+        .filter(|root| root["stability"] == "stable")
+        .collect();
+    assert_eq!(stable.len(), 2, "{roots:?}");
+    for (a, b) in [(1., 0.), (0., 1.)] {
+        assert!(stable.iter().any(|root| {
+            root["residual"].as_f64().unwrap() < 1e-9
+                && (root["point"][0].as_f64().unwrap() - a).abs() < 1e-8
+                && (root["point"][1].as_f64().unwrap() - b).abs() < 1e-8
+        }));
+    }
+}
+
+#[test]
+fn one_species_responses_distinguish_exciting_a_mode_from_appearing_in_it() {
+    let mut s = recipe();
+    s.model.species[0].initial = 0.;
+    s.model.species.extend([
+        model::Species {
+            id: "B".into(),
+            sink: 1.,
+            ..s.model.species[0].clone()
+        },
+        model::Species {
+            id: "F".into(),
+            fixed: true,
+            ..s.model.species[0].clone()
+        },
+    ]);
+    s.model.reactions[0].right = vec!["A".into(); 2];
+    s.model.reactions[0].reverse = 1.;
+    for (from, to, expected) in [("A", "B", "returns"), ("B", "A", "leaves")] {
+        s.model.reactions.truncate(1);
+        s.model.reactions.push(Reaction {
+            id: "couple".into(),
+            left: vec![from.into()],
+            right: vec![from.into(), to.into()],
+            rate: 1.,
+            reverse: 0.,
+        });
+        let report = study(&s, json!({"kind":"steady"}));
+        let unstable = report["roots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|root| root["stability"] == "unstable")
+            .unwrap();
+        assert_eq!(unstable["point"], json!([0., 0., 0.]));
+        assert_eq!(
+            unstable["speciesResponses"],
+            json!(["leaves", expected, "fixed"])
+        );
+    }
+}
+
+#[test]
 fn steady_search_checks_concentration_convergence_for_slow_rates() {
     let mut s = recipe();
     s.model.reactions.clear();
@@ -236,6 +324,31 @@ fn steady_search_relaxes_toward_a_root_outside_the_starting_scales() {
         }),
         "{roots:?}"
     );
+}
+
+#[test]
+fn steady_search_reaches_a_slow_attractor_in_a_stiff_network() {
+    let mut s = recipe();
+    s.model.species[0].initial = 0.1;
+    s.model.species.push(model::Species {
+        id: "B".into(),
+        initial: 0.,
+        source: 25.,
+        sink: 100.,
+        ..s.model.species[0].clone()
+    });
+    let reaction = &mut s.model.reactions[0];
+    reaction.right = vec!["A".into(); 2];
+    reaction.rate = 0.01;
+    reaction.reverse = 1e-6;
+    let report = study(&s, json!({"kind":"steady"}));
+    let roots = report["roots"].as_array().unwrap();
+    let stable = roots
+        .iter()
+        .find(|root| root["stability"] == "stable")
+        .unwrap_or_else(|| panic!("Missing slow attractor: {roots:?}"));
+    assert!((stable["point"][0].as_f64().unwrap() - 10_000.).abs() < 1e-7);
+    assert!((stable["point"][1].as_f64().unwrap() - 0.25).abs() < 1e-9);
 }
 
 #[test]

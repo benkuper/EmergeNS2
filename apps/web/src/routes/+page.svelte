@@ -2,17 +2,10 @@
   import { base } from '$app/paths'
   import { ArrowRight, Network, Download } from '@lucide/svelte'
   import { download } from '$lib/tools'
+  import ReleaseInfo from '$lib/ReleaseInfo.svelte'
   import decay from '../../../../fixtures/decay.json'
   import path from '../../../../fixtures/path.json'
   import core from '../../../../fixtures/autocatalysis.json'
-  const desktopDownloads = import.meta.env.VITE_DESKTOP_DOWNLOADS
-    ? [
-        ['Windows x64', 'EmergeNS2-Windows-x64.exe'],
-        ['Windows x64 installer', 'EmergeNS2-Windows-x64-Setup.exe'],
-        ['Linux x64', 'EmergeNS2-Linux-x64.AppImage'],
-        ['Linux x64 archive', 'EmergeNS2-Linux-x64.tar.gz'],
-      ]
-    : []
   const examples = [
     {
       title: 'Exponential decay',
@@ -33,7 +26,7 @@
 </script>
 
 <main>
-  <header><Network size={30} />EmergeNS <span>Research preview</span></header>
+  <header><Network size={30} />EmergeNS <ReleaseInfo /> <span>Research preview</span></header>
   <div class="hero">
     <div>
       <h1>Explore reaction networks.</h1>
@@ -42,14 +35,10 @@
         offline.
       </p>
       <a data-sveltekit-reload href="{base}/workbench/">Open workbench <ArrowRight size={19} /></a>
-      {#if desktopDownloads.length}
+      {#if import.meta.env.VITE_DESKTOP_DOWNLOADS}
         <div class="downloads" aria-label="Desktop downloads" role="group">
-          {#each desktopDownloads as [platform, file]}
-            <a href="{base}/downloads/{file}" rel="external" download><Download size={16} />{platform}</a
-            >
-          {/each}
-          <a href="https://github.com/benkuper/EmergeNS2/releases" rel="external">
-            <Download size={16} />macOS releases
+          <a href="https://github.com/deniskup/EmergeNS2/releases" target="_blank" rel="noopener noreferrer">
+            <Download size={16} />Desktop downloads
           </a>
         </div>
       {/if}
@@ -154,6 +143,7 @@
     gap: 12px;
   }
   header {
+    flex-wrap: wrap;
     font-weight: 750;
     font-size: 23px;
     letter-spacing: -0.7px;

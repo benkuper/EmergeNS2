@@ -61,8 +61,33 @@ test('footer shows msolve availability for a 16-species model and updates with t
   await page.getByLabel('Duration · s').fill('1500')
   await expect(chip('Simulation')).toContainText('Run on Lab')
   await page.getByLabel('Duration · s').fill('2')
-  await expect(chip('Simulation')).toContainText('On this device')
-  await page.getByLabel('Method').selectOption('ssa')
+  await expect(chip('Simulation')).toContainText('Run on Lab')
+  const methods = page.getByRole('group', { name: 'Method', exact: true })
+  const methodButtons = methods.getByRole('button')
+  await expect(methodButtons).toHaveCount(3)
+  const sizes = await methodButtons.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { width, height, top } = button.getBoundingClientRect()
+      return { width, height, top }
+    }),
+  )
+  for (const size of sizes) {
+    expect(size.width).toBeCloseTo(sizes[0].width, 1)
+    expect(size.height).toBeLessThan(32)
+    expect(size.top).toBe(sizes[0].top)
+  }
+  const seed = page.getByLabel('Seed', { exact: true })
+  const volume = page.getByLabel('Volume · L', { exact: true })
+  await expect(methods.getByRole('button', { name: 'Euler' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(seed).toHaveCount(0)
+  await expect(volume).toHaveCount(0)
+  await methods.getByRole('button', { name: 'Multiplicative noise' }).click()
+  await expect(seed).toBeVisible()
+  await expect(volume).toHaveCount(0)
+  await methods.getByRole('button', { name: 'Gillespie events' }).click()
+  await expect(seed).toBeVisible()
+  await expect(volume).toBeVisible()
+  await expect(page.getByLabel('Observation interval · s', { exact: true })).toBeVisible()
   await expect(chip('Background runs')).toContainText('Method unsupported')
   await expect(chip('Spatial grid')).toContainText('Model unsupported')
 })

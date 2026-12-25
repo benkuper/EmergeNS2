@@ -4,6 +4,26 @@ use serde_json::{Value, json};
 type RealMatrix = DMatrix<f64>;
 type C = Complex<f64>;
 
+pub(super) struct Mode {
+    eigenvalue: C,
+    pub real: Vec<f64>,
+    imaginary: Vec<f64>,
+    residual: f64,
+    scaled_residual: f64,
+}
+
+impl Mode {
+    pub(super) fn evidence(&self) -> Value {
+        json!({
+            "eigenvalue": [self.eigenvalue.re, self.eigenvalue.im],
+            "real": self.real,
+            "imaginary": self.imaginary,
+            "residual": self.residual,
+            "scaledResidual": self.scaled_residual
+        })
+    }
+}
+
 /// Return one residual-checked right eigenvector per available mode.
 /// A repeated eigenvalue can have fewer eigenvectors than its multiplicity.
 pub(super) fn modes(
@@ -11,9 +31,9 @@ pub(super) fn modes(
     basis: &RealMatrix,
     projected: &RealMatrix,
     spectrum: &DVector<C>,
-) -> Vec<Value> {
+) -> Vec<Option<Mode>> {
     let n = projected.ncols();
-    let mut result = vec![Value::Null; n];
+    let mut result: Vec<_> = (0..n).map(|_| None).collect();
     if !full.iter().all(|v| v.is_finite()) || !spectrum.iter().all(|v| v.is_finite()) {
         return result;
     }
@@ -27,7 +47,14 @@ pub(super) fn modes(
         if assigned[index] {
             continue;
         }
-        let indices: Vec<_> = (index..n).filter(|&j| spectrum[j] == eigenvalue).collect();
+        // A numerically split repeated eigenvalue still needs independent directions.
+        let indices: Vec<_> = (index..n)
+            .filter(|&j| {
+                let other = spectrum[j];
+                !assigned[j]
+                    && (other - eigenvalue).norm() <= 1e-10 * eigenvalue.norm().max(other.norm())
+            })
+            .collect();
         for &j in &indices {
             assigned[j] = true;
         }
@@ -47,6 +74,7 @@ pub(super) fn modes(
         };
         let Some(right) = svd.v_t else { continue };
         for (offset, &slot) in indices.iter().enumerate() {
+            let eigenvalue = spectrum[slot];
             let column = n - 1 - offset;
             // Do not turn a non-null singular direction into an eigenmode.
             if svd.singular_values[column] > 1e-8 || !svd.singular_values[column].is_finite() {
@@ -73,14 +101,36 @@ pub(super) fn modes(
             if !residual.is_finite() || scaled_residual > 1e-8 {
                 continue;
             }
-            result[slot] = json!({
-                "eigenvalue":[eigenvalue.re,eigenvalue.im],
-                "real":vector.iter().map(|z|z.re).collect::<Vec<_>>(),
-                "imaginary":vector.iter().map(|z|z.im).collect::<Vec<_>>(),
-                "residual":residual,
-                "scaledResidual":scaled_residual
+            result[slot] = Some(Mode {
+                eigenvalue,
+                real: vector.iter().map(|z| z.re).collect(),
+                imaginary: vector.iter().map(|z| z.im).collect(),
+                residual,
+                scaled_residual,
             });
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numerically_split_eigenvalues_use_independent_directions() {
+        let full = RealMatrix::from_diagonal(&DVector::from_vec(vec![2., 2., -1.]));
+        let basis = RealMatrix::identity(3, 3);
+        let spectrum = DVector::from_vec(vec![
+            C::new(2. + 2e-12, 0.),
+            C::new(2. + 3e-12, 0.),
+            C::new(-1., 0.),
+        ]);
+        let result = modes(&full, &basis, &full, &spectrum);
+        let a = result[0].as_ref().unwrap();
+        let b = result[1].as_ref().unwrap();
+        let overlap: f64 = a.real.iter().zip(&b.real).map(|(x, y)| x * y).sum();
+        assert!(overlap.abs() < 1e-10);
+        assert!(a.residual < 1e-10 && b.residual < 1e-10);
+    }
 }

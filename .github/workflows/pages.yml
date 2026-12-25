@@ -1,32 +1,18 @@
-name: Deploy Pages and publish releases
+name: Deploy Pages
 
 on:
   push:
     branches: [main]
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+b[1-9][0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+b[1-9]'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.ref_type == 'tag' && format('release-{0}', github.ref_name) || 'github-pages' }}
+  group: github-pages
   cancel-in-progress: false
 
 jobs:
-  desktop:
-    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [windows-x64, linux-x64]
-    uses: ./.github/workflows/package-desktop.yml
-    with:
-      platform: ${{ matrix.platform }}
-
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -35,6 +21,8 @@ jobs:
       pages: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/configure-pages@v6
         id: pages
       - uses: pnpm/action-setup@v4
@@ -71,34 +59,12 @@ jobs:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
           VITE_DESKTOP_DOWNLOADS: '1'
           E2E_PAGES_Z3: '1'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pages-site
-          path: apps/web/build
-          if-no-files-found: error
-
-  assemble:
-    needs: [build, desktop]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: pages-site
-          path: site
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: desktop-*
-          merge-multiple: true
-          path: site/downloads
-      - name: Verify desktop download checksums
-        working-directory: site/downloads
-        run: sha256sum --check -- *.sha256
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: apps/web/build
 
   deploy:
-    needs: assemble
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -109,39 +75,3 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v5
         id: publish
-
-  release:
-    if: github.ref_type == 'tag'
-    needs: desktop
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: desktop-*
-          merge-multiple: true
-          path: downloads
-      - name: Publish the verified Windows and Linux downloads
-        working-directory: downloads
-        run: bash ../scripts/publish-release.sh
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  queue-macos:
-    needs: release
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Queue the independent macOS release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if ! gh workflow run release-macos.yml --ref "$GITHUB_REF_NAME"; then
-            echo "::warning::Could not queue macOS. Run Release macOS for $GITHUB_REF_NAME to retry."
-          fi

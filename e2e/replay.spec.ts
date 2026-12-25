@@ -4,7 +4,7 @@ test('cancel and reproduce a saved trace', async ({ page }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const samples = page.getByRole('tab', { name: 'Samples', exact: true })
   const sampleRows = page.getByRole('tabpanel', { name: 'Samples', exact: true }).locator('tbody')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await click('A ⇌ B')
   await page.getByRole('spinbutton', { name: 'Association rate', exact: true }).fill('0.8')
   await click('Run')

@@ -5,7 +5,7 @@
   import mean from './wasm/mean.wasm?url'
   import { reading } from './result-format'
   let { r, runs }: { r: ResultManifest; runs: ResultManifest[] } = $props()
-  let frame = $state(0),
+  let selectedFrame = $state(0),
     patch = $state(0),
     x = $state(0),
     y = $state(1),
@@ -13,6 +13,7 @@
     canvas = $state<HTMLCanvasElement>()
   let spatial = $derived(!!r.spec.model.exchanges?.length && r.values.length % 4 === 0),
     stride = $derived(r.values.length / 4)
+  const frame = $derived(Math.min(selectedFrame, Math.max(0, r.t.length - 1)))
   const termination = $derived(
     r.termination === 'horizon'
       ? 'Completed'
@@ -107,7 +108,7 @@
         <h2>Patch replay</h2>
         <span class="data-status">{reading(r.t[frame])} s</span>
       </header>
-      <input aria-label="Frame" type="range" min="0" max={r.t.length - 1} bind:value={frame} />
+      <input aria-label="Frame" type="range" min="0" max={r.t.length - 1} bind:value={() => frame, (value) => (selectedFrame = value)} />
       <div class="patch-replay-grid" role="group" aria-label="Spatial patches">
         {#each [0, 1, 2, 3] as p}
           <button

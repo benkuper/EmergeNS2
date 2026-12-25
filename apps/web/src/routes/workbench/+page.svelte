@@ -4,6 +4,8 @@
   let proposedFeed = $state.raw<Pulse>(),
     feedRevision = $state(0)
   import Studies from '$lib/Studies.svelte'
+  import ReleaseInfo from '$lib/ReleaseInfo.svelte'
+  import DesktopUpdate from '$lib/DesktopUpdate.svelte'
   import type { StudyResult } from '$lib/study-result'
   import Inspect from '$lib/Inspect.svelte'
   import Graph from '$lib/Graph.svelte'
@@ -36,6 +38,7 @@
   import modelSchema from '@core/contracts/model.schema.json'
   import {
     Play,
+    Radio,
     Undo2,
     Redo2,
     Download,
@@ -57,6 +60,9 @@
     CircleMinus,
     CircleOff,
     CirclePause,
+    Activity,
+    Waves,
+    Zap,
   } from '@lucide/svelte'
   import { persist, recover, checkSpace } from '$lib/draft'
   import { del, get, set } from 'idb-keyval'
@@ -75,7 +81,7 @@
   import template from '../../../../../design-kit/examples/double-selection.mjs?raw'
   import { builtin, invoke, download, type Pack } from '$lib/tools'
   import { submit, poll, request, RemoteJobCancelled, type Ticket } from '$lib/remote'
-  import { discover, exceedsLocalRunLimit, start, type ConcentrationSample } from '$lib/provider'
+  import { discover, start, type ConcentrationSample } from '$lib/provider'
   import LiveField from '$lib/LiveField.svelte'
   import EditableName from '$lib/EditableName.svelte'
   import ReactionSide, { speciesDragType } from '$lib/ReactionSide.svelte'
@@ -116,14 +122,10 @@
     ['rate', 'Association rate'],
     ['reverse', 'Dissociation rate'],
   ] as const
-  const simulationFields = [
-    ['duration', 'Duration · s', 'Simulated time before the run stops.'],
-    [
-      'step',
-      'Step · s',
-      'Integration step or Gillespie observation interval. Euler can take smaller internal steps when needed.',
-    ],
-    ['every', 'Steps per sample', 'Record one concentration sample every N steps.'],
+  const simulationMethods = [
+    { method: 'euler', label: 'Euler', text: 'Euler', icon: Activity },
+    { method: 'noise', label: 'Multiplicative noise', text: 'Noise', icon: Waves },
+    { method: 'ssa', label: 'Gillespie events', text: 'Gillespie', icon: Zap },
   ] as const
   let openInput: HTMLInputElement
   let checkpoint = $state<string>()
@@ -268,9 +270,12 @@
   let message = $state(''),
     ready = $state(false),
     savedAt = $state<Date>()
+  const liveRun = editorPreference<boolean>('live-run', false)
+  let liveResult = $state.raw<ResultManifest>()
   let runs = $state.raw<ResultManifest[]>([]),
-    index = $state(0),
-    result = $derived(runs[index])
+    index = $state(liveRun.value ? -1 : 0),
+    result = $derived(index === -1 ? liveResult ?? runs[0] : runs[index])
+  const viewingLive = $derived(index === -1 && !!liveResult)
   let runPicker: HTMLSelectElement
   const modelView = editorPreference<string>('model-view', 'graph')
   const resultView = editorPreference<string>('result-view', 'graph')
@@ -337,7 +342,7 @@
   }
   let live = $state.raw<{ spec: RunSpec; sample: ConcentrationSample }>()
   let concentration = $derived.by(() => {
-    const liveReading = index === 0 ? live : undefined
+    const liveReading = index <= 0 ? live : undefined
     const reading =
       liveReading ??
       (result
@@ -351,7 +356,9 @@
       values: new Map(reading.spec.model.species.map((item, i) => [item.id, reading.sample.values[i]])),
       description: liveReading
         ? 'Latest recorded sample in the running simulation'
-        : 'Final sample of the selected run (revision ' + reading.spec.model.revision + ')',
+        : viewingLive
+          ? 'Final sample of the current live run'
+          : 'Final sample of the selected run (revision ' + reading.spec.model.revision + ')',
       time: reading.sample.time,
     }
   })
@@ -385,18 +392,28 @@
       fail(e)
     }
   }
+  const simulationFields = $derived<readonly (readonly ['duration' | 'step' | 'every', string, string])[]>([
+    ['duration', 'Duration · s', 'Simulated time before the run stops.'],
+    spec.method === 'ssa'
+      ? ['step', 'Observation interval · s', 'Time between scheduled observations of the event simulation.']
+      : ['step', 'Step · s', spec.method === 'euler'
+          ? 'Integration step. Euler can take smaller internal steps when needed.'
+          : 'Integration step for the stochastic concentration update.'],
+    spec.method === 'ssa'
+      ? ['every', 'Observations per sample', 'Record one concentration sample every N observation intervals.']
+      : ['every', 'Steps per sample', 'Record one concentration sample every N steps.'],
+  ])
   let discoveredLab = $state.raw<Awaited<ReturnType<typeof discover>>>(),
-    lab = $derived(discoveredLab ?? null),
-    runLocation = $state<'auto' | 'device' | 'lab'>('auto')
+    lab = $derived(discoveredLab ?? null)
   let labDiscovery: Promise<Awaited<ReturnType<typeof discover>>> | undefined
   const findLab = () => labDiscovery ?? Promise.resolve(null)
   let batch = $state(false)
   let secondInitial = $state(5)
   let submission = $derived.by(() => {
-    if (!batch || !lab || lab.batch < 2 || !canRun) return runSpec
+    if (!batch || !lab?.methods.includes(runSpec.method) || lab.batch < 2 || !canRun) return runSpec
     const second = structuredClone(runSpec)
     second.model.species[0].initial = secondInitial
-    second.seed = String(BigInt(spec.seed) + 1n)
+    if (second.method !== 'euler') second.seed = String(BigInt.asUintN(64, BigInt(second.seed) + 1n))
     return [runSpec, second]
   })
   let candidate = $state.raw<Awaited<ReturnType<typeof inspect>>>()
@@ -474,7 +491,7 @@
     workspace?.show('inspector', activate)
   }
   function viewRun(i: number) {
-    const next = runs[i]
+    const next = i === -1 ? liveResult : runs[i]
     if (!next || i === index) return
     index = i
     columns = next.spec.model.species.map(({ id }) => id)
@@ -635,7 +652,9 @@
       seed = g.seed
       count = g.count
     }
-    index = 0
+    liveResult = undefined
+    savedAt = undefined
+    index = liveRun.value ? -1 : 0
     message = ''
     lock = p.lock ?? null
     if (lock && lock.digest !== installed?.digest)
@@ -788,7 +807,6 @@
   }
   $effect(() => {
     if (ready && draftWritable) {
-      savedAt = undefined
       queuedDraft = {
         project: {
           ...$state.snapshot(project),
@@ -1102,10 +1120,11 @@
   }
   function replaceRuns(next: ResultManifest[], preferred = result) {
     const current = result
+    const keepLive = viewingLive && preferred === liveResult
     const nextIndex = next.indexOf(preferred)
     runs = next
-    index = nextIndex >= 0 ? nextIndex : Math.max(0, Math.min(index, next.length - 1))
-    const viewed = next[index]
+    index = keepLive ? -1 : nextIndex >= 0 ? nextIndex : Math.max(0, Math.min(index, next.length - 1))
+    const viewed = result
     if (viewed !== current) columns = viewed?.spec.model.species.map(({ id }) => id) ?? []
     if (target.kind === 'run') {
       const rows = retainRows(target.rows, next)
@@ -1270,6 +1289,39 @@
       if (sample) live = { spec: input, sample }
     }
   }
+  $effect(() => {
+    if (!liveRun.value || !ready || busy || !canRun) return
+
+    const input = runSpec
+    let preview: ReturnType<typeof start> | undefined
+    let stale = false
+    const timer = setTimeout(async () => {
+      try {
+        preview = start(input, () => {})
+        const { result: output } = await preview.result
+        if (stale) return
+        const previousIds = result?.spec.model.species.map(({ id }) => id) ?? []
+        const ids = output.spec.model.species.map(({ id }) => id)
+        if (index === -1) {
+          if (!liveResult) columns = ids
+          else if (ids.length !== previousIds.length || ids.some((id, i) => id !== previousIds[i])) {
+            columns = ids.filter((id) => !previousIds.includes(id) || columns.includes(id))
+          }
+        }
+        liveResult = output
+      } catch (reason) {
+        if (!stale) fail(reason)
+      } finally {
+        preview = undefined
+      }
+    }, 75)
+
+    return () => {
+      stale = true
+      clearTimeout(timer)
+      preview?.cancel()
+    }
+  })
   async function localBatch(inputs: RunSpec[]) {
     if (busy) return
     busy = true
@@ -1304,19 +1356,14 @@
     metric = ''
     try {
       const frozen: RunSpec = resume ? JSON.parse(resume).out.spec : runSpec
-      const size = estimate(frozen)
-      const preferLab =
-        !resume && runLocation === 'auto' && size.steps > 1_000_000 && !exceedsLocalRunLimit(size)
-      const requiredLab = !resume && (reconnect || runLocation === 'lab')
-      const input = requiredLab && !reconnect ? submission : frozen
-      const connection = requiredLab || preferLab ? (lab ?? (await findLab())) : null
+      const input = resume ? frozen : submission
+      const connection = resume ? null : (lab ?? (await findLab()))
       let outputs: ResultManifest[] = []
       let usedFallback = false
-      if (requiredLab || connection?.methods.includes(frozen.method)) {
+      if (reconnect || connection?.methods.includes(frozen.method)) {
         try {
           if (!connection) throw Error('Lab unavailable')
           if (!reconnect) {
-            if (!connection.methods.includes(frozen.method)) throw Error('Method unavailable on this lab')
             ticket = await submit(connection.apiBase, input)
           }
           if (!ticket) throw Error('No saved lab job')
@@ -1333,26 +1380,28 @@
             return output
           })
         } catch (reason) {
-          if (requiredLab || reason instanceof RemoteJobCancelled) throw reason
+          if (reconnect || reason instanceof RemoteJobCancelled) throw reason
           usedFallback = true
           progress = 0
         }
       }
       if (!outputs.length) {
-        await checkSpace(size.bytes)
-        job = start(
-          frozen,
-          trackRun(frozen),
-          (text) => {
-            checkpoint = text
-            set('checkpoint', text).catch(fail)
-          },
-          resume,
-        )
-        const { result: out, completedAt } = await job.result
-        metadataFor(out).completedAt = completedAt
-        numberRun(out)
-        outputs = [out]
+        for (const localInput of Array.isArray(input) ? input : [input]) {
+          await checkSpace(estimate(localInput).bytes)
+          job = start(
+            localInput,
+            trackRun(localInput),
+            (text) => {
+              checkpoint = text
+              set('checkpoint', text).catch(fail)
+            },
+            resume,
+          )
+          const { result: out, completedAt } = await job.result
+          metadataFor(out).completedAt = completedAt
+          numberRun(out)
+          outputs.push(out)
+        }
       }
       const completedRuns = [...outputs, ...runs.filter((run) => !outputs.includes(run))]
       replaceRuns(completedRuns.slice(0, 12), outputs[0])
@@ -1431,17 +1480,8 @@
     <a href="{base}/" class="brand" aria-label="EmergeNS">
       <Network size={24} /><span>EmergeNS</span>
     </a>
-    <small>
-      {#if savedAt}
-        Saved locally ·
-        <time datetime={savedAt.toISOString()} title={savedAt.toLocaleString('en-GB')}>
-          {savedAt.toLocaleTimeString('en-GB')}
-        </time>
-      {:else}
-        Local draft
-      {/if}
-    </small>
-    <div class="grow"></div>
+    <ReleaseInfo />
+    <DesktopUpdate />
     <div class="header-actions">
       {#if busy}<progress value={progress} aria-label="Run progress"></progress>{/if}
       <button
@@ -1506,6 +1546,22 @@
         >
       {/if}
       <button
+        class="icon-button live-run-button"
+        type="button"
+        title="Live run"
+        aria-label="Live run"
+        aria-pressed={liveRun.value}
+        data-help="Run model edits automatically on this device. Live results are kept out of run history."
+        disabled={!ready}
+        onclick={() => {
+          liveRun.value = !liveRun.value
+          if (liveRun.value) {
+            index = -1
+            if (liveResult) columns = liveResult.spec.model.species.map(({ id }) => id)
+          }
+        }}><Radio aria-hidden="true" /></button
+      >
+      <button
         class="pac-button"
         title="Calculate PACs"
         data-help="Search the current model for potential autocatalytic cores."
@@ -1519,17 +1575,18 @@
           data-help={index > 0
             ? 'Viewing an earlier recorded run.'
             : 'Choose the recorded run to display throughout the workbench.'}
-          disabled={!runs.length}
+          disabled={!runs.length && !liveResult}
           bind:this={runPicker}
-          value={runs.length ? index : ''}
+          value={viewingLive ? -1 : runs.length ? Math.max(index, 0) : ''}
           onchange={(event) => pickRun(Number(event.currentTarget.value))}
         >
+          {#if liveResult}<option value={-1}>Current live run</option>{/if}
           {#each runs as entry, i (entry)}
             <option value={i}>
               {runLabel(entry) + runTimeLabel(entry)}
             </option>
           {:else}
-            <option value="">No runs</option>
+            {#if !liveResult}<option value="">No runs</option>{/if}
           {/each}
         </select>
         {#if index > 0}
@@ -1590,50 +1647,17 @@
             .catch(fail)}><Archive /></button
       >
     </div>
-  </header>
-  {#if lab && (runLocation === 'lab' || ticket)}
-    <section class="lab-review data-card" aria-label="Lab run" transition:slide={{ duration: reduced ? 0 : 160 }}>
-      <header class="data-toolbar">
-        <div>
-          <h2>Lab run</h2>
-          {#if ticket}<p class="data-code">Job {ticket.id}</p>{/if}
-        </div>
-        {#if ticket}
-          <div class="data-actions">
-            <button disabled={busy} onclick={() => run(undefined, true)}>Reconnect</button>
-            <button onclick={() => manage('/cancel')}>Cancel lab job</button>
-            <button class="danger" disabled={busy} onclick={() => manage('')}>Delete lab copy</button>
-            <button disabled={busy} onclick={() => { ticket = undefined; set('ticket', null) }}>Detach</button>
-          </div>
-        {/if}
-      </header>
-      {#if runLocation === 'lab' && canRun}
-        <div class="data-toolbar">
-          {#if lab.batch >= 2}
-            <label
-              ><input type="checkbox" bind:checked={batch} disabled={busy} />Include a second initial
-              condition</label
-            >
-            {#if batch}<label class="data-field"
-                >Second {runSpec.model.species[0].name} level · µM<input
-                  type="number"
-                  step="any"
-                  min="0"
-                  bind:value={secondInitial}
-                  disabled={busy}
-                /></label
-              >{/if}
-          {/if}
-          <button onclick={() => download('lab-inputs.json', JSON.stringify(submission, null, 2))}
-            ><Download />Download inputs</button
-          >
-        </div>
-        <p class="data-muted">
-          {spec.method.toUpperCase()} · {spec.duration} s · {lab.retention} h retention
-        </p>
+    <small class="save-status">
+      {#if savedAt}
+        Saved
+        <time datetime={savedAt.toISOString()}>
+          {savedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+        </time>
+      {:else}
+        Local draft
       {/if}
-    </section>
-  {/if}
+    </small>
+  </header>
   {#if message}<div
       class="notice"
       role="alert"
@@ -1738,6 +1762,7 @@
               help={'Starting concentration of ' + item.name + ' in µM. Changes apply to the next run.'}
               compact
               type="number"
+              dragValue={item.initial}
               value={concentrationFormat.format(item.initial)}
               update={(text, session) =>
                 numberEdit(item.initial, text, session, (draft, start) => {
@@ -1989,11 +2014,12 @@
 
 {#snippet resultGraph()}
   {#if result}
-    {#key result}
+    {#key viewingLive ? 'live' : result}
       {const metadata = $derived(metadataFor(result))}
       <div class="result-traces">
         <ResultGraph
           run={result}
+          live={viewingLive && liveRun.value}
           {colors}
           search={metadata.coreActivity}
           onSearch={(report) => (metadata.coreActivity = report)}
@@ -2020,7 +2046,7 @@
 
 {#snippet resultStats()}
   {#if result}
-    {#key result}<Inspect r={result} {runs} />{/key}
+    {#key viewingLive ? 'live' : result}<Inspect r={result} {runs} />{/key}
   {:else}
     {@render resultEmpty()}
   {/if}
@@ -2028,7 +2054,7 @@
 
 {#snippet resultSamples()}
   {#if result}
-    {#key result}<RunSamples {result} bind:columns />{/key}
+    {#key viewingLive ? 'live' : result}<RunSamples {result} bind:columns />{/key}
   {:else}
     {@render resultEmpty()}
   {/if}
@@ -2492,32 +2518,27 @@
       <h2>Run settings</h2>
     </div>
     {#if !canRun}<p>{needsEntity}</p>{/if}
-    {#if lab}
-      <label class="field"
-        >Run location
-        <select disabled={busy} bind:value={runLocation}>
-          <option value="auto">Automatic</option>
-          <option value="device">This device</option>
-          <option value="lab">Lab server</option>
-        </select>
-      </label>
-    {/if}
-    <label
-      class="field"
-      data-help="Choose deterministic integration, concentration noise, or stochastic event simulation."
-      >Method<select
-        value={spec.method}
-        onchange={(e) =>
-          edit((draft) => {
-            draft.method = e.currentTarget.value as RunSpec['method']
-            if (draft.method !== 'euler') delete draft.equilibrium
-          })}
-      >
-        <option value="euler">Euler</option>
-        <option value="noise">Multiplicative noise</option>
-        <option value="ssa">Gillespie events</option>
-      </select></label
-    >
+    <div class="simulation-methods" role="group" aria-label="Method">
+      {#each simulationMethods as { method, label, text, icon: Icon } (method)}
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={label}
+          title={label}
+          aria-pressed={spec.method === method}
+          onclick={() => {
+            if (method === spec.method) return
+            edit((draft) => {
+              draft.method = method
+              if (method !== 'euler') delete draft.equilibrium
+            })
+          }}
+        >
+          <Icon size={14} aria-hidden="true" />
+          <span>{text}</span>
+        </button>
+      {/each}
+    </div>
     {#if spec.method === 'euler' && !model.pulses.length}
       <div transition:slide={{ duration: reduced ? 0 : 170 }}>
         <label class="check-field"
@@ -2547,31 +2568,35 @@
       </div>
     {/if}
     <div class="simulation-fields">
-      <div>
-        <LiveField
-          label="Seed"
-          help="Seed used to reproduce stochastic runs."
-          value={spec.seed}
-          update={(value, session) => {
-            if (value !== spec.seed)
-              return edit((draft) => {
-                draft.seed = value
-              }, session)
-          }}
-        />
-      </div>
-      <div>
-        <LiveField
-          label="Volume · L"
-          help="Reaction volume in litres. Gillespie runs use it to convert concentrations to molecule counts."
-          type="number"
-          value={model.volume}
-          update={(text, session) =>
-            numberEdit(model.volume, text, session, (draft, value) => {
-              draft.model.volume = value
-            })}
-        />
-      </div>
+      {#if spec.method !== 'euler'}
+        <div>
+          <LiveField
+            label="Seed"
+            help="Seed used to reproduce stochastic runs."
+            value={spec.seed}
+            update={(value, session) => {
+              if (value !== spec.seed)
+                return edit((draft) => {
+                  draft.seed = value
+                }, session)
+            }}
+          />
+        </div>
+      {/if}
+      {#if spec.method === 'ssa'}
+        <div>
+          <LiveField
+            label="Volume · L"
+            help="Reaction volume in litres. Gillespie runs use it to convert concentrations to molecule counts."
+            type="number"
+            value={model.volume}
+            update={(text, session) =>
+              numberEdit(model.volume, text, session, (draft, value) => {
+                draft.model.volume = value
+              })}
+          />
+        </div>
+      {/if}
       {#each simulationFields as [name, label, help]}
         <div>
           <LiveField
@@ -2600,5 +2625,35 @@
         {(estimate(runSpec).bytes / 1024).toFixed(1)} KiB of values
       </p>
     </Disclosure>
+    {#if lab && (ticket || (canRun && lab.methods.includes(runSpec.method)))}
+      <Disclosure label="Lab options">
+        {#if canRun && lab.methods.includes(runSpec.method)}
+          {#if lab.batch >= 2}
+            <label class="check-field">
+              <input type="checkbox" bind:checked={batch} disabled={busy} />
+              Include a second initial condition
+            </label>
+            {#if batch}
+              <label class="field">
+                Second {runSpec.model.species[0].name} level · µM
+                <input type="number" step="any" min="0" bind:value={secondInitial} disabled={busy} />
+              </label>
+            {/if}
+          {/if}
+          <button onclick={() => download('lab-inputs.json', JSON.stringify(submission, null, 2))}>
+            <Download />Download inputs
+          </button>
+        {/if}
+        {#if ticket}
+          <p class="data-code">Job {ticket.id}</p>
+          <div class="data-actions">
+            <button disabled={busy} onclick={() => run(undefined, true)}>Reconnect</button>
+            <button onclick={() => manage('/cancel')}>Cancel lab job</button>
+            <button class="danger" disabled={busy} onclick={() => manage('')}>Delete lab copy</button>
+            <button disabled={busy} onclick={() => { ticket = undefined; set('ticket', null) }}>Detach</button>
+          </div>
+        {/if}
+      </Disclosure>
+    {/if}
   </div>
 {/snippet}

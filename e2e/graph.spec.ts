@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 test('multiplicity and graph survive keyboard edits and undo', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.getByRole('tab', { name: 'Model', exact: true }).click()
   await page.getByRole('tab', { name: 'Scheduled feeds', exact: true }).click()
   await page.getByRole('button', { name: 'Add pulse' }).click()

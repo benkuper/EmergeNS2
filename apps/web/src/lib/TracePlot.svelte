@@ -51,6 +51,7 @@
   let verticalChanged = $state(false)
   let resetView = $state<() => void>()
   let setVerticalRange = $state<(range: TraceRange, duration?: number) => void>()
+  let updateData: ((next: uPlot.AlignedData) => void) | undefined
   let plotHeightPixels = 1
   let boundDrag:
     | {
@@ -142,6 +143,7 @@
   }
 
   $effect(() => {
+    let plottedData = untrack(() => data)
     const controls = viewport
     const sync = controls?.time
     const hidden = new Set(untrack(() => controls?.hidden.value))
@@ -168,7 +170,7 @@
     })
     let plot: uPlot
     const shown = (i: number) => (plot ? plot.series[i].show : traces[i - 1].show) !== false
-    const fitY = () => fitTraceY(data, shown, controls?.minY)
+    const fitY = () => fitTraceY(plottedData, shown, controls?.minY)
     let homeY = controls && fitY()
     const vertical = homeY && animateTraceRange(homeY, (range) => plot.setScale('y', { ...range }))
     let disposed = false
@@ -189,7 +191,7 @@
         if (fittedToWindow && homeY) moveY(homeY)
         return
       }
-      const fitted = fitTraceWindowY(data, shown, window, controls?.minY)
+      const fitted = fitTraceWindowY(plottedData, shown, window, controls?.minY)
       if (fitted) {
         moveY(fitted)
         fittedToWindow = true
@@ -277,9 +279,25 @@
           },
         ],
       },
-      data,
+      plottedData,
       el,
     )
+    updateData = (next) => {
+      if (next === plottedData) return
+      plottedData = next
+      if (!vertical) {
+        plot.setData(next)
+        return
+      }
+      const atHome = homeY && sameTraceRange(vertical.target, homeY)
+      homeY = fitY()
+      plot.batch(() => {
+        plot.setData(next, false)
+        if (fittedToWindow && sync) fitWindow(sync.motion.target)
+        else if (atHome && homeY) moveY(homeY, 0)
+        plot.redraw()
+      })
+    }
     let unbind: (() => void) | undefined
     if (controls && vertical) {
       verticalRange = vertical.current
@@ -312,12 +330,18 @@
     if (fill && legend) observer.observe(legend)
     resize()
     return () => {
+      updateData = undefined
       disposed = true
       unbind?.()
       vertical?.stop()
       observer.disconnect()
       plot.destroy()
     }
+  })
+
+  $effect(() => {
+    const next = data
+    untrack(() => updateData?.(next))
   })
 </script>
 

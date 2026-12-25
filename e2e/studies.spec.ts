@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileSync, readFileSync } from 'node:fs'
 test('grid playback matches CSV, block mean and ensemble', async ({ page }, info) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const tab = (name: string) => page.getByRole('tab', { name, exact: true }).click()
   await tab('Studies')
@@ -73,7 +73,7 @@ test('grid playback matches CSV, block mean and ensemble', async ({ page }, info
   await expect(inspector.getByText('43 → 44', { exact: true })).toBeVisible()
   await expect(inspector.getByText('5 µM → 10 µM', { exact: true })).toBeVisible()
   await tab('Simulation')
-  await page.getByLabel('Method').selectOption('ssa')
+  await page.getByRole('button', { name: 'Gillespie events' }).click()
   await page.getByLabel('Volume · L').fill('1e-16')
   await click('Run')
   await tab('Runs')

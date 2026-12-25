@@ -14,14 +14,14 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 
 **Review needed** · Denis Kuperberg is the requested scientific reviewer. See the [review packet](docs/review/README.md) for the reference run and outstanding decisions.
 
-[Preview downloads](https://github.com/benkuper/EmergeNS2/releases) · [Capability matrix](docs/support.md) · [Acceptance criteria](Backlog.csv) · [CI checks](https://github.com/benkuper/EmergeNS2/actions)
+[Preview downloads](https://github.com/deniskup/EmergeNS2/releases) · [Capability matrix](docs/support.md) · [Acceptance criteria](Backlog.csv) · [CI checks](https://github.com/deniskup/EmergeNS2/actions)
 
 <details><summary>All 40 acceptance checks</summary>
 
 | Item | State | Evidence or next check |
 |---|---|---|
 | EN-01 | Open | Draft assigned to Denis Kuperberg. [Scientific sign-off](docs/review/README.md) outstanding. |
-| EN-02 | Passed | Static root and subdirectory tests passed. The [GitHub Pages workbench](https://benkuper.github.io/EmergeNS2/workbench/) ran a local simulation without API traffic. |
+| EN-02 | Passed | Static root and subdirectory tests passed. The [GitHub Pages workbench](https://deniskup.github.io/EmergeNS2/workbench/) ran a local simulation without API traffic. |
 | EN-03 | Passed | Shared Rust and Vitest fixtures, finite-number checks and generated validators. [Wire compatibility](docs/support.md#wire-compatibility) tested against v0.5.0-preview. |
 | EN-04 | Passed | QuickJS memory, interrupt and ambient access tests in tests/core.test.ts. Supervisor terminates disposable worker. |
 | EN-05 | Passed | Wasm and native traces matched. Euler refinement and analytical tolerance passed. |
@@ -49,8 +49,8 @@ Each backlog item counts once. Partial work stays open until its acceptance chec
 | EN-27 | Passed | PostgreSQL test covers quota, cancellation, expired lease reclaim and stale publication rejection. |
 | EN-28 | Passed | SSE replay, immutable f64 artifacts and expiry sweep tested on PostgreSQL. |
 | EN-29 | Passed | Browser test checks explicit approval, single submission, reconnect and deletion. |
-| EN-30 | Passed | Digest rejection and fuel-limited mean checked. [CI](https://github.com/benkuper/EmergeNS2/actions/runs/51620424480) ran Z3 and msolve in a network-disabled, read-only container. |
-| EN-31 | Passed | Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/benkuper/EmergeNS2/actions/runs/51618943513). |
+| EN-30 | Passed | Digest rejection and fuel-limited mean checked. [CI](https://github.com/deniskup/EmergeNS2/actions/runs/51620424480) ran Z3 and msolve in a network-disabled, read-only container. |
+| EN-31 | Passed | Clean Compose installation, live lab workflow and nested static tests passed in [GitHub Actions](https://github.com/deniskup/EmergeNS2/actions/runs/51618943513). |
 | EN-32 | Passed | Small bounded support search with strict subset pruning. Feasible and infeasible toy cases in science.rs. |
 | EN-33 | Passed | Kinetic margins, sample activity, inconclusive outcomes and exportable linked evidence tested. |
 | EN-34 | Passed | Z3 tests cover minimal PAC enumeration, signed fluxes, multi-PAC, exact rational-grid CAC, partial results and timeouts. Optional lab jobs use a network-disabled worker. [Example](fixtures/discover-request.json). |

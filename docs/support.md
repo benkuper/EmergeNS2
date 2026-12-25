@@ -44,7 +44,7 @@ Across seven warm runs per case, the largest endpoint difference from f64 was 0.
 
 ### Published workbench startup
 
-Run `node scripts/measure-startup.mjs https://benkuper.github.io/EmergeNS2/ startup.json` after installing Chromium. The script starts ten fresh contexts with a 20 Mbps link and 50 ms added latency. It measures from navigation to an editable starting concentration and actionable Run control. HTTP cache and service workers are disabled. The measurement does not control upstream caches or system DNS.
+Run `node scripts/measure-startup.mjs https://deniskup.github.io/EmergeNS2/ startup.json` after installing Chromium. The script starts ten fresh contexts with a 20 Mbps link and 50 ms added latency. It measures from navigation to an editable starting concentration and actionable Run control. HTTP cache and service workers are disabled. The measurement does not control upstream caches or system DNS.
 
 The [published measurements](review/startup.json) use Chromium on the Windows reference laptop. The latest run measured a median of 508 ms and p95 of 662 ms. An earlier set measured 510 ms median and 3,503 ms p95, above the 3 s startup target. With ten trials the nearest-rank p95 is the slowest sample. Neither set saw API or third-party requests. These measurements cover the reference laptop. The physical low-memory device check remains open.
 

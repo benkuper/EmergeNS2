@@ -7,7 +7,7 @@ test('PAC search finds a flux above the old cap and distinguishes a proof of abs
   spec.model.reactions[1].left = Array(13).fill('B')
   spec.model.reactions[1].right = Array(14).fill('A')
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const input = page.locator('input[accept*=".emergens"]')
   const load = (name: string) => input.setInputFiles({
     name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(spec)),
@@ -40,7 +40,7 @@ test('stopping PAC discovery keeps verified witnesses and reports partial result
     }
   })
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles('fixtures/autocatalysis.json')
   await expect(page.getByLabel('Starting concentration for A')).toHaveValue('2.000')
   await page.getByRole('button', { name: 'PAC', exact: true }).click()
@@ -53,7 +53,7 @@ test('stopping PAC discovery keeps verified witnesses and reports partial result
 
 test('local root search shows the chart, exact concentrations, and stability details', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await page.getByRole('button', { name: 'Analyze', exact: true }).click()
   const result = page.getByRole('region', { name: 'Steady-state results' })
@@ -63,7 +63,10 @@ test('local root search shows the chart, exact concentrations, and stability det
   const tabs = result.getByRole('tablist', { name: 'Steady-state details' })
   await tabs.getByRole('tab', { name: 'Concentrations', exact: true }).click()
   const concentrations = result.getByRole('table', { name: 'Steady-state concentrations' })
-  await expect(concentrations.getByRole('cell', { name: '1.25', exact: true })).toBeVisible()
+  await expect(concentrations.getByText('1.25', { exact: true })).toBeVisible()
+  await expect(concentrations.getByRole('row', { name: /Substrate/ })).toContainText(
+    'Changes a conserved total',
+  )
   await tabs.getByRole('tab', { name: 'Concentrations' }).press('ArrowRight')
   const spectrum = tabs.getByRole('tab', { name: 'Spectrum' })
   await expect(spectrum).toBeFocused()
@@ -74,19 +77,34 @@ test('local root search shows the chart, exact concentrations, and stability det
     'true',
   )
   await expect(result.getByRole('table', { name: 'Eigenvector components' })).toBeVisible()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await expect(result.getByText('Stable', { exact: true })).toBeVisible()
   await expect(result.getByRole('table', { name: 'Eigenvalues' })).toBeVisible()
-  await result.getByRole('button', { name: 'Use as starting levels' }).click()
+  const useLevels = result.getByRole('button', { name: 'Use as starting levels' })
+  const run = page.getByRole('button', { name: 'Run', exact: true })
+  const runOptions = page.getByLabel('Recorded run').locator('option')
+  await page.getByLabel('Duration · s').fill('4')
+  await run.click()
+  await expect(runOptions).toHaveText(/^Run \d+ - \d{2}:\d{2}$/)
+  await page.getByRole('tab', { name: 'Studies', exact: true }).click()
+  await expect(result).not.toContainText('Earlier model snapshot')
+  await expect(useLevels).toBeEnabled()
+  await useLevels.click()
   await page.getByRole('tab', { name: 'Model', exact: true }).click()
   expect(Number(await page.getByLabel('Starting concentration for A').inputValue())).toBeCloseTo(1.25)
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await run.click()
+  await expect(runOptions).toHaveCount(2)
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await expect(result).toContainText('Earlier model snapshot')
-  await expect(result.getByRole('button', { name: 'Use as starting levels' })).toBeDisabled()
+  await expect(useLevels).toBeEnabled()
+  await page.getByRole('checkbox', { name: 'Chemostat for A' }).check()
+  await expect(useLevels).toBeDisabled()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(useLevels).toBeEnabled()
 
   await page.locator('input[accept*=".emergens"]').setInputFiles('fixtures/autocatalysis.json')
   await expect(page.getByLabel('Starting concentration for A')).toHaveValue('2.000')
@@ -96,8 +114,10 @@ test('local root search shows the chart, exact concentrations, and stability det
 
 test('steady-state buttons show stability before a root is selected', async ({ page }) => {
   const spec: RunSpec = JSON.parse(readFileSync('fixtures/autocatalysis.json', 'utf8'))
+  spec.model.species.push({ id: 'B', name: 'B', initial: 1, source: 2, sink: 1, fixed: false })
+  spec.model.reactions.push({ id: 'couple', left: ['A'], right: ['A', 'B'], rate: 1, reverse: 0 })
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const input = page.locator('input[accept*=".emergens"]')
   const studies = page.getByRole('tab', { name: 'Studies', exact: true })
   const analyze = page.getByRole('button', { name: 'Analyze', exact: true })
@@ -123,9 +143,60 @@ test('steady-state buttons show stability before a root is selected', async ({ p
     'aria-pressed',
     'true',
   )
+  const result = page.getByRole('region', { name: 'Steady-state results' })
+  const chart = result.getByRole('figure', { name: 'Steady-state concentration bar graph' })
+  const filters = result.getByRole('group', { name: 'Filter steady states by stability' })
+  const hideUnstable = filters.getByRole('button', { name: 'Unstable', exact: true })
+  const hideStable = filters.getByRole('button', { name: 'Stable', exact: true })
+  const hideMarginal = filters.getByRole('button', { name: 'Marginal', exact: true })
+  const stripe = chart.getByRole('img', { name: /Substrate.*Moves away from equilibrium/ })
+  const label = chart.getByTitle('Substrate · Perturbation moves away', { exact: true })
+  await expect(stripe).toHaveCSS('background-image', /repeating-linear-gradient/)
+  await expect(stripe).toHaveCSS('background-color', 'rgb(235, 157, 159)')
+  const marker = stripe.getByText('🤪', { exact: true })
+  await expect(marker).toBeVisible()
+  expect((await marker.boundingBox())!.y).toBeLessThan((await stripe.boundingBox())!.y)
+  await expect(chart.getByRole('img', { name: /^B .*Moves away from equilibrium/ })).toHaveCount(0)
+  await expect(label).toHaveCSS('color', 'rgb(245, 198, 156)')
+  await hideUnstable.click()
+  await expect(hideUnstable).toHaveAttribute('aria-pressed', 'false')
+  await expect(unstable).toHaveCount(0)
+  await expect(chart.getByRole('img')).toHaveCount(2)
+  await expect(chart.getByRole('img', { name: /^Substrate / })).toHaveCSS(
+    'background-color',
+    'rgb(166, 227, 161)',
+  )
+  await expect(stripe).toHaveCount(0)
+  await hideUnstable.click()
+  await unstable.click()
+  await expect(label).toHaveCSS('color', 'rgb(235, 157, 159)')
+
+  const tabs = result.getByRole('tablist', { name: 'Steady-state details' })
+  await tabs.getByRole('tab', { name: 'Concentrations', exact: true }).click()
+  const table = result.getByRole('table', { name: 'Steady-state concentrations' })
+  await expect(table.getByRole('row', { name: /Substrate/ })).toContainText(
+    'Moves away from equilibrium',
+  )
+  await expect(table.getByRole('row', { name: /^B / })).toContainText('Returns to equilibrium')
+  await tabs.getByRole('tab', { name: 'Spectrum', exact: true }).click()
+  await expect(
+    result.getByRole('table', { name: 'Eigenvalues' }).getByText('Growing', { exact: true }),
+  ).toBeVisible()
+  const components = result.getByRole('table', { name: 'Eigenvector components' })
+  await expect(components.getByRole('row', { name: /^A / })).toContainText(
+    'Moves away from equilibrium',
+  )
+  await expect(components.getByRole('row', { name: /^B / })).toContainText('Returns to equilibrium')
+  await hideUnstable.click()
+  await expect(
+    result.getByRole('table', { name: 'Eigenvalues' }).getByText('Growing', { exact: true }),
+  ).toHaveCount(0)
+  await hideStable.click()
+  await expect(result).toContainText('No roots match the stability filters.')
 
   spec.model.reactions[0].rate *= 1e-10
   spec.model.reactions[0].reverse *= 1e-10
+  spec.model.reactions.pop()
   await load()
   await expect(page.getByRole('tab', { name: 'Model', exact: true })).toHaveAttribute(
     'aria-selected',
@@ -135,6 +206,13 @@ test('steady-state buttons show stability before a root is selected', async ({ p
   await analyze.click()
   const marginal = states.getByTitle('Marginal', { exact: true })
   await expect(marginal.locator('svg.lucide-circle-minus')).toHaveCount(2)
+  await result.getByRole('tab', { name: 'Bar graph', exact: true }).click()
+  await expect(chart.getByRole('img', { name: /^Substrate · Root 1 / })).toHaveCSS(
+    'background-color',
+    'rgb(137, 180, 250)',
+  )
+  await hideMarginal.click()
+  await expect(marginal).toHaveCount(0)
 })
 
 test('compare steady states by species and animate between individual roots', async ({ page }) => {
@@ -142,7 +220,7 @@ test('compare steady states by species and animate between individual roots', as
   spec.model.species[0].initial = 0.8
   spec.model.species[1].initial = 0.2
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles({
     name: 'conserved-roots.json',
     mimeType: 'application/json',
@@ -159,6 +237,14 @@ test('compare steady states by species and animate between individual roots', as
   await expect(all).toHaveAttribute('aria-pressed', 'true')
   await expect(chart.getByRole('img')).toHaveCount(4)
   await expect(chart.getByRole('img', { name: /^A · Root/ })).toHaveCount(2)
+  await expect(chart.getByRole('img', { name: /^A · Root 1 / })).toHaveCSS(
+    'background-color',
+    'rgb(166, 227, 161)',
+  )
+  await expect(chart.getByRole('img', { name: /^A · Root 2 / })).toHaveCSS(
+    'background-color',
+    'rgb(105, 199, 134)',
+  )
 
   const species = result.getByRole('group', { name: 'Visible species' })
   const hideB = species.getByRole('button', { name: 'B', exact: true })
@@ -188,7 +274,7 @@ test('compare steady states by species and animate between individual roots', as
 
 test('PACs calculate before a run and RACs share the concentration timeline', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles('fixtures/autocatalysis.json')
   await expect(page.getByLabel('Starting concentration for A')).toHaveValue('2.000')
   await page.getByRole('button', { name: 'PAC', exact: true }).click()
@@ -287,7 +373,7 @@ test('RAC gradients share time and preserve decade colors in shared and per-core
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const spec = JSON.parse(readFileSync('fixtures/autocatalysis.json', 'utf8')) as RunSpec
   spec.model.species.push({
     ...spec.model.species[0],
@@ -418,7 +504,7 @@ test('RAC gradients share time and preserve decade colors in shared and per-core
 test('result graph fits the other curve scale when focusing a time interval', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles('fixtures/autocatalysis.json')
   await page.getByRole('button', { name: 'Run', exact: true }).click()
 
@@ -570,7 +656,7 @@ test('PAC arrows follow signed fluxes and give each reaction local food and wast
   )
 
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles({
     name: 'boundary-pacs.json',
     mimeType: 'application/json',
@@ -740,7 +826,7 @@ test('completed PAC results survive a reload, saved JSON, and a project archive'
   page,
 }, info) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const input = page.locator('input[accept*=".emergens"]')
   const start = page.getByLabel('Starting concentration for A')
   const result = page.getByRole('region', { name: 'PAC results' })
@@ -771,7 +857,7 @@ test('completed PAC results survive a reload, saved JSON, and a project archive'
   await expect(start).toHaveValue('2.000')
   await page.getByRole('button', { name: 'PAC', exact: true }).click()
   await expectPac()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await showPacs()
   await expectPac()
@@ -828,7 +914,7 @@ test('a saved RACs tab reopens in Results', async ({ page }) => {
 
 test('edit and inspect a closed two-species path', async ({ page }) => {
   await page.goto('./workbench/')
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.locator('input[accept*=".emergens"]').setInputFiles('fixtures/conserved-path.json')
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await page.getByLabel('Analysis method').selectOption('path')
@@ -841,7 +927,7 @@ test('edit and inspect a closed two-species path', async ({ page }) => {
   await expect(path.getByText('Compatibility residual', { exact: true })).toBeVisible()
   await page.getByLabel('Path series').selectOption({ label: 'B' })
   await expect(path.getByRole('figure', { name: 'Candidate path' })).toBeVisible()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: 'Studies', exact: true }).click()
   await expect(path.getByRole('figure', { name: 'Candidate path' })).toBeVisible()

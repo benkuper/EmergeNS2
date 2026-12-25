@@ -10,7 +10,7 @@ Development preview. Scientific conventions and release evidence require review.
 
 ## Desktop downloads
 
-Download EmergeNS2 from the [workbench home page](https://benkuper.github.io/EmergeNS2/). The desktop app starts a private Lab on your device with durable runs, studies, Z3, and msolve. The workbench, Lab, example projects, and Wasm engine are included for offline use.
+Download EmergeNS2 from the [workbench home page](https://deniskup.github.io/EmergeNS2/). The desktop app starts a private Lab on your device with durable runs, studies, Z3, and msolve. The workbench, Lab, example projects, and Wasm engine are included for offline use.
 
 - **Windows x64**. Run the portable executable on systems with WebView2. The per-user installer uses the existing runtime or downloads WebView2 automatically if it is missing.
 - **macOS Universal**. Open the disk image and drag EmergeNS2 to Applications. The app supports Intel and Apple Silicon on macOS 15 or later. Gatekeeper can block builds published without Developer ID signing and notarization.
@@ -72,13 +72,13 @@ From a clean checkout after installing dependencies, run `pnpm package:preview` 
 
 Run `pnpm package:desktop` on the target operating system to produce its Tauri bundle and SHA-256 checksum in `target/desktop/downloads`. Install the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the host. Linux build hosts need the `z3` and `msolve` packages. macOS build hosts need Homebrew's `msolve` and `dylibbundler`. To build the macOS universal bundle, install both Rust targets and use `pnpm package:desktop --lab-only` on the other Mac architecture. Copy its `target/desktop/lab/darwin-*` directory into the packaging machine's `target/desktop/lab`.
 
-The Pages workflow publishes Windows and Linux downloads with the browser workbench. The macOS link opens GitHub Releases. For signed and notarized Mac downloads, configure `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID` as Actions secrets. See [Tauri’s macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
+GitHub Pages publishes the browser workbench on pushes to main. Desktop downloads for Windows, Linux, and macOS are available through GitHub Releases. For signed and notarized Mac downloads, configure `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID` as Actions secrets. See [Tauri’s macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
 
 ## GitHub Pages
 
-The Pages workflow publishes the browser workbench from `main` at [benkuper.github.io/EmergeNS2](https://benkuper.github.io/EmergeNS2/). Lab services require a separate deployment. See [lab instructions](docs/lab.md).
+The Pages workflow publishes the browser workbench from `main` at [deniskup.github.io/EmergeNS2](https://deniskup.github.io/EmergeNS2/). Lab services require a separate deployment. See [lab instructions](docs/lab.md).
 
-Version tags such as `v1.0.0` and `v1.0.0b1` publish desktop packages and checksums as regular [GitHub Releases](https://github.com/benkuper/EmergeNS2/releases). Ask Codex to “push a new version” or “push a new beta” to use the [repository release skill](.agents/skills/emergens-release/SKILL.md). You can also specify a version, such as `1.0.0b3`.
+Version tags such as `v1.0.0` and `v1.0.0b1` publish desktop packages and checksums as regular [GitHub Releases](https://github.com/deniskup/EmergeNS2/releases). Ask Codex to “push a new version” or “push a new beta” to use the [repository release skill](.agents/skills/emergens-release/SKILL.md). You can also specify a version, such as `1.0.0b3`.
 
 Windows and Linux publish first. The **Release macOS** workflow then adds the universal disk image and checksum to the same release after smoke tests on Apple Silicon and Intel. While the macOS build is pending, the release table shows its status. Use **Re-run failed jobs** in the macOS run to reuse completed jobs, or start a fresh macOS-only run on the release tag. The tag must contain the workflow.
 

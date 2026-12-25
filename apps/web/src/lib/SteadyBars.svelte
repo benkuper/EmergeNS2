@@ -1,7 +1,8 @@
 <script lang="ts">
   import { reading } from './result-format'
+  import { speciesResponseLabel, unstableMarker, type SteadyRoot } from './steady-results'
 
-  type Series = { label: string; color: string; point: number[] }
+  type Series = Pick<SteadyRoot, 'point' | 'speciesResponses'> & { label: string; color: string }
   let {
     species,
     roots,
@@ -19,21 +20,32 @@
     ) || 1,
   )
   const groups = $derived(
-    species.map(({ id, name, index }) => ({
-      id,
-      name,
-      bars: shown.map((root) => ({
-        color: root.color,
-        height: (root.point[index] / maximum) * 100 + '%',
-        label: `${name} · ${root.label} · ${reading(root.point[index])} µM`,
-      })),
-    })),
+    species.map(({ id, name, index }) => {
+      const bars = shown.map((root) => {
+        const response = root.speciesResponses?.[index]
+        const label = `${name} · ${root.label} · ${reading(root.point[index])} µM`
+        return {
+          color: root.color,
+          height: (root.point[index] / maximum) * 100 + '%',
+          label: response ? label + ' · ' + speciesResponseLabel[response] : label,
+          unstable: response === 'leaves',
+        }
+      })
+      return { id, name, bars, unstable: bars.some((bar) => bar.unstable) }
+    }),
   )
+  const hasUnstable = $derived(groups.some((group) => group.unstable))
   const ticks = [1, 0.75, 0.5, 0.25, 0]
 </script>
 
-<figure aria-label="Steady-state concentration bar graph">
-  <figcaption class="data-muted">Concentration (µM)</figcaption>
+<figure
+  aria-label="Steady-state concentration bar graph"
+  class={{ 'has-unstable': hasUnstable, comparing: shown.length > 1 }}
+>
+  <figcaption class="data-muted">
+    <span>Concentration (µM)</span>
+    {#if hasUnstable}<span>Striped bars mark changes that excite a growing mode</span>{/if}
+  </figcaption>
   {#if species.length}
     <div class="chart">
       <div class="axis" aria-hidden="true">
@@ -45,7 +57,7 @@
         <div
           class="groups"
           style:--species-count={species.length}
-          style:--group-width={Math.max(58, shown.length * 12 + 16) + 'px'}
+          style:--group-width={Math.max(58, shown.length * (hasUnstable ? 15 : 12) + 16) + 'px'}
         >
           <div class="grid" aria-hidden="true">
             {#each ticks as _}<span></span>{/each}
@@ -55,16 +67,25 @@
               <div class="bars">
                 {#each item.bars as bar}
                   <div
-                    class="bar"
+                    class={['bar', { unstable: bar.unstable }]}
                     role="img"
                     aria-label={bar.label}
                     title={bar.label}
                     style:height={bar.height}
                     style:background-color={bar.color}
-                  ></div>
+                  >
+                    {#if bar.unstable}
+                      <span class="unstable-marker" aria-hidden="true">{unstableMarker}</span>
+                    {/if}
+                  </div>
                 {/each}
               </div>
-              <span class="species-name" title={item.name}>{item.name}</span>
+              <span
+                class={['species-name', { 'unstable-label': item.unstable }]}
+                title={item.unstable ? item.name + ' · Perturbation moves away' : item.name}
+              >
+                {item.name}
+              </span>
             </div>
           {/each}
         </div>
@@ -78,9 +99,18 @@
 <style>
   figure {
     --plot-height: 11rem;
+    --plot-top: 6px;
     display: grid;
     gap: 8px;
     min-width: 0;
+  }
+  .has-unstable {
+    --plot-top: 18px;
+  }
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
   }
   .chart {
     display: grid;
@@ -107,7 +137,7 @@
   }
   .axis,
   .groups {
-    margin-top: 6px;
+    margin-top: var(--plot-top);
   }
   .groups {
     position: relative;
@@ -139,6 +169,7 @@
     gap: 3px;
   }
   .bar {
+    position: relative;
     flex: 1;
     max-width: 30px;
     min-height: 2px;
@@ -147,12 +178,28 @@
       height 260ms ease,
       background-color 200ms ease;
   }
+  .bar.unstable {
+    background-image: repeating-linear-gradient(135deg, transparent 0 2px, #15181db3 2px 4px);
+  }
+  .unstable-marker {
+    position: absolute;
+    inset: auto auto calc(100% + 2px) 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    line-height: 1;
+  }
   .species-name {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 12px;
+  }
+  .unstable-label {
+    color: var(--danger);
+  }
+  .comparing .unstable-label {
+    color: #f5c69c;
   }
   @media (prefers-reduced-motion: reduce) {
     .bar {

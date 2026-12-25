@@ -44,7 +44,12 @@ fn bind(config: &Path) -> io::Result<TcpListener> {
     Ok(listener)
 }
 
-pub fn start(assets: AssetResolver<Wry>, config: &Path, lab: Option<Router>) -> io::Result<Url> {
+pub fn start(
+    assets: AssetResolver<Wry>,
+    config: &Path,
+    lab: Option<Router>,
+    updates: Router,
+) -> io::Result<Url> {
     let paths = assets.iter().map(|(path, _)| path.into_owned()).collect();
     let listener = bind(config)?;
     let authority = listener.local_addr()?.to_string();
@@ -61,6 +66,7 @@ pub fn start(assets: AssetResolver<Wry>, config: &Path, lab: Option<Router>) -> 
     let router = Router::new().fallback(serve).with_state(state.clone());
     let router = router
         .merge(lab.unwrap_or_default())
+        .merge(updates)
         .layer(middleware::from_fn_with_state(state, valid_host));
     tauri::async_runtime::spawn(async move {
         let listener = tokio::net::TcpListener::from_std(listener).expect("loopback listener");

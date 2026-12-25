@@ -50,7 +50,7 @@ writeFileSync(
     '',
     '**Review needed** · Denis Kuperberg is the requested scientific reviewer. See the [review packet](docs/review/README.md) for the reference run and outstanding decisions.',
     '',
-    '[Preview downloads](https://github.com/benkuper/EmergeNS2/releases) · [Capability matrix](docs/support.md) · [Acceptance criteria](Backlog.csv) · [CI checks](https://github.com/benkuper/EmergeNS2/actions)',
+    '[Preview downloads](https://github.com/deniskup/EmergeNS2/releases) · [Capability matrix](docs/support.md) · [Acceptance criteria](Backlog.csv) · [CI checks](https://github.com/deniskup/EmergeNS2/actions)',
     '',
     '<details><summary>All 40 acceptance checks</summary>',
     '',

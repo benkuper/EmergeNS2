@@ -10,7 +10,11 @@
   const pageSize = 100
   let page = $state(0)
   let table = $state<HTMLDivElement>()
-  const start = $derived(page * pageSize)
+  const lastPage = $derived(Math.max(0, Math.ceil(result.t.length / pageSize) - 1))
+  const start = $derived(Math.min(page, lastPage) * pageSize)
+  $effect(() => {
+    if (page > lastPage) page = lastPage
+  })
   const end = $derived(Math.min(start + pageSize, result.t.length))
 
   function navigate(next: number) {

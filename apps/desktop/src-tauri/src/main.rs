@@ -3,6 +3,7 @@
 #[cfg(feature = "local-lab")]
 mod lab;
 mod site;
+mod updates;
 
 use tauri::{
     Manager, WebviewUrl, WebviewWindowBuilder,
@@ -79,7 +80,17 @@ fn main() {
                     }
                 });
             }
-            let url = site::start(app.asset_resolver(), &app.path().app_config_dir()?, routes)?;
+            let updates = updates::Updates::new(
+                option_env!("EMERGENS_RELEASE_TAG"),
+                app.path().app_cache_dir()?.join("updates"),
+            )?;
+            let token = updates.token().to_owned();
+            let url = site::start(
+                app.asset_resolver(),
+                &app.path().app_config_dir()?,
+                routes,
+                updates.router(),
+            )?;
             let open_browser =
                 MenuItem::with_id(app, BROWSER_MENU, "Open in browser", true, None::<&str>)?;
             let menu = Menu::default(app.handle())?;
@@ -93,11 +104,20 @@ fn main() {
             let origin = url.origin();
             let browser_url = url.clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
+                .initialization_script(format!(
+                    "if (location.origin === '{}') window.__EMERGENS_UPDATE_TOKEN__ = '{token}';",
+                    url.origin().ascii_serialization(),
+                ))
                 .title("EmergeNS2")
                 .inner_size(1400.0, 900.0)
                 .min_inner_size(800.0, 560.0)
                 .on_navigation(move |target| target.origin() == origin)
-                .on_new_window(|_, _| NewWindowResponse::Deny)
+                .on_new_window(|target, _| {
+                    if matches!(target.as_str(), updates::REPOSITORY | updates::RELEASES) {
+                        let _ = open::that_detached(target.as_str());
+                    }
+                    NewWindowResponse::Deny
+                })
                 .on_menu_event(move |_, event| {
                     if event.id() == BROWSER_MENU {
                         let _ = open::that_detached(browser_url.as_str());
