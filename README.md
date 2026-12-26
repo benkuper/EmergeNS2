@@ -40,6 +40,22 @@ The desktop app includes a private Lab on your device. Both the desktop window a
 
 ## Build and run
 
+### Linux quick start
+
+Run the launcher from a fresh clone on a glibc-based Linux x86-64 or ARM64 machine.
+
+```sh
+git clone https://github.com/deniskup/EmergeNS2.git
+cd EmergeNS2
+./launch-linux.sh
+```
+
+Open the loopback URL printed by Vite, or pass `--open` to open it in your browser. Press Ctrl+C to stop the server. The first run downloads Node, pnpm, Rust, and wasm-bindgen into the clone, and provisions a compiler if needed. It requires internet access and standard Linux utilities, including `curl` or `wget`. No `sudo` or manual toolchain setup is required. Later launches reuse the downloaded tools.
+
+Run `./launch-linux.sh --server --open` to also start the local Lab. Its first run builds the API and job runner and initializes PostgreSQL. See [local lab setup](docs/lab.md#local-development).
+
+### Manual setup
+
 Use Node 22.14+, pnpm 10.34.10, Rust 1.95 via rustup, and a native linker.
 
 Run the web app from the repository root.

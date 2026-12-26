@@ -13,7 +13,7 @@ Without containers set DATABASE_URL to a dedicated PostgreSQL database and start
 
 ## Local development
 
-Run `pnpm dev --server` from the repository root. The first launch downloads PostgreSQL for your platform and initializes a database in `.tools/dev-lab/`. It starts the database on `127.0.0.1:55432`, the Rust API on `127.0.0.1:7300`, the job runner, and Vite. Press Ctrl+C to stop the services. The database is reused on the next launch.
+From the repository root, run `./launch-linux.sh --server` on Linux or `pnpm dev --server` when pnpm is already available. The first launch downloads PostgreSQL for your platform and initializes a database in `.tools/dev-lab/`. It starts the database on `127.0.0.1:55432`, the Rust API on `127.0.0.1:7300`, the job runner, and Vite. Press Ctrl+C to stop the services. The database is reused on the next launch.
 
 Open the loopback Vite URL and go to the workbench. Click **Run** to simulate or **Analyze** in Studies. Retained jobs remain accessible by ID after a restart. Automatic runs keep routine simulations on the device and use the Lab for supported simulations above one million steps when the output fits local limits. **This device** runs simulations in the browser.
 

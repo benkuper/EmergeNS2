@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
@@ -30,7 +30,7 @@ function stop(code) {
 process.on('SIGINT', () => stop(130))
 process.on('SIGTERM', () => stop(143))
 
-function launch(name, command, args, options) {
+function launch(name, command, args, options, { foreground = false } = {}) {
   const child = spawn(command, args, { ...options, stdio: 'inherit' })
   children.add(child)
   child.once('error', (error) => {
@@ -40,8 +40,8 @@ function launch(name, command, args, options) {
   child.once('close', (code, signal) => {
     children.delete(child)
     if (shutdown.signal.aborted) return
-    if (name !== 'Vite') console.error(`[dev] ${name} stopped (${signal ?? code})`)
-    stop(name === 'Vite' ? (code ?? 1) : code || 1)
+    if (!foreground) console.error(`[dev] ${name} stopped (${signal ?? code})`)
+    stop(foreground ? (code ?? 1) : code || 1)
   })
 }
 
@@ -93,19 +93,39 @@ async function startLab() {
   throw new Error(`Lab API did not become ready at ${labOrigin}. Check the PostgreSQL connection.`)
 }
 
-try {
+async function startWorkbench() {
   const serverMode = args.includes('--server')
   if (serverMode) await startLab()
   const vite = createRequire(import.meta.url).resolve('vite/package.json')
   const viteArgs = args.filter((arg) => arg !== '--watch' && arg !== '--server')
-  launch('Vite', process.execPath, [join(dirname(vite), 'bin/vite.js'), 'dev', ...viteArgs], {
-    cwd: web,
-    env: {
-      ...process.env,
-      EMERGENS_WATCH_WASM: args.includes('--watch') ? '1' : '0',
-      EMERGENS_DEV_LAB_ORIGIN: serverMode ? labOrigin : '',
+  launch(
+    'Vite',
+    process.execPath,
+    [join(dirname(vite), 'bin/vite.js'), 'dev', ...viteArgs],
+    {
+      cwd: web,
+      env: {
+        ...process.env,
+        EMERGENS_WATCH_WASM: args.includes('--watch') ? '1' : '0',
+        EMERGENS_DEV_LAB_ORIGIN: serverMode ? labOrigin : '',
+      },
     },
-  })
+    { foreground: true },
+  )
+}
+
+try {
+  const needsLinuxTools =
+    process.platform === 'linux' &&
+    !process.env.EMERGENS_LINUX_LAUNCH &&
+    ['cargo', 'rustc', 'rustup'].some(
+      (tool) => spawnSync(tool, ['--version'], { stdio: 'ignore', timeout: 5000 }).status !== 0,
+    )
+  if (needsLinuxTools) {
+    launch('Linux launcher', 'bash', ['launch-linux.sh', ...args], { cwd: repo }, { foreground: true })
+  } else {
+    await startWorkbench()
+  }
 } catch (error) {
   if (!shutdown.signal.aborted) {
     console.error(`[dev] ${error.message}`)
