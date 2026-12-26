@@ -443,9 +443,19 @@ async fn check_studies(lab: &Lab, key: &str, source: &str) {
     }
     assert_eq!(events.last().unwrap()["state"], "completed");
     assert_eq!(call(lab, "DELETE", &url, "", "").await.0, 204);
-    let spec: Value =
+    let mut spec: model::RunSpec =
         serde_json::from_str(include_str!("../../../fixtures/conserved-path.json")).unwrap();
-    let request = json!({"kind":"path","endpoint":[0.25,0.75],"intervals":64,"bend":0.2});
+    spec.model.species.extend((1..=7).map(|i| model::Species {
+        id: format!("X{i}"),
+        name: format!("X{i}"),
+        initial: 2.,
+        fixed: false,
+        source: 4.,
+        sink: 2.,
+    }));
+    let mut endpoint: Vec<_> = spec.model.species.iter().map(|s| s.initial).collect();
+    endpoint[..2].copy_from_slice(&[0.25, 0.75]);
+    let request = json!({"kind":"path","endpoint":endpoint,"intervals":64,"bend":0.2});
     let payload = json!({"spec":spec,"request":request});
     assert_eq!(
         call(lab, "POST", "", key, &payload.to_string()).await.0,
@@ -457,7 +467,7 @@ async fn check_studies(lab: &Lab, key: &str, source: &str) {
     let remote: Value =
         serde_json::from_slice(&call(lab, "GET", &(url.clone() + "/result"), "", "").await.1)
             .unwrap();
-    let local = analysis::analyze(&serde_json::from_value(spec).unwrap(), &request).unwrap();
+    let local = analysis::analyze(&spec, &request).unwrap();
     assert_eq!(remote["evidence"], local["evidence"]);
     assert_eq!(call(lab, "DELETE", &url, "", "").await.0, 204);
 }

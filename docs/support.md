@@ -11,7 +11,7 @@ The static site and optional lab use the same Rust engine. All functionality is 
 | Space | Deterministic two-by-two exchange and replay | studies.rs, studies.spec.ts | Dynamic species only. No spatial SSA. |
 | Autocatalysis | Exact PAC discovery, numerical kinetic checks, and Z3 shared witness and concentration-grid verification | science.rs, test_provider.py | PAC enumeration can be expensive. CAC grid infeasibility applies to the selected grid. |
 | Steady states | Projected Newton, Schur stability and residual-checked right eigenvectors, operator msolve | science.rs, research.test.ts, test_provider.py | Polynomial adapter supports models with up to 64 total species and handles conserved totals. |
-| Advanced studies | Censored escape trials and fixed-time scalar and coupled paths with durable lab jobs | science.rs, coupled_path.rs, review/reference.json | Vector path limit is eight dynamic species. Independent reproduction pending. |
+| Advanced studies | Censored escape trials and fixed-time scalar and coupled paths with durable lab jobs | science.rs, coupled_path.rs, review/reference.json | NEP paths use the shared budget of 32 species and 128 reactions. Independent reproduction pending. |
 | Extensibility | Selection scripts, TSV, observer, feed expressions, isolated statistics | demo.spec.ts, offline.spec.ts, abi.test.ts, sdk.test.ts | Single installed package, restricted form and output types. No marketplace or public trust review. |
 | Automation | Shared CLI, Wasm, PostgreSQL jobs, polling and SSE | core.test.ts, research.test.ts, lab.spec.ts, check-providers.mjs, services/api/src/tests.rs | Run native solvers offline or enable the network-disabled lab worker. No public hosting. |
 

@@ -32,16 +32,8 @@ pub(super) fn path(
     bend: f64,
 ) -> Result<Value, String> {
     let model = &spec.model;
-    if spec.method != "euler"
-        || model
-            .species
-            .iter()
-            .filter(|species| !species.fixed)
-            .count()
-            > 8
-        || endpoint.len() != model.species.len()
-    {
-        return Err("Vector paths require Euler, up to eight dynamic species and one endpoint value per species".into());
+    if spec.method != "euler" || endpoint.len() != model.species.len() {
+        return Err("Vector paths require Euler and one endpoint value per species".into());
     }
     let start = Vector::from_iterator(model.species.len(), model.species.iter().map(|s| s.initial));
     let end = Vector::from_vec(

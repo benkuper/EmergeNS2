@@ -64,26 +64,27 @@ fn conserved_path_respects_the_original_equations() {
 fn separable_saddle_agrees_with_scalar_reference() {
     let mut spec = fixture("scalar");
     let scalar = run(&spec, json!(1.), -0.2);
-    spec.model.species.extend([
-        Species {
-            id: "B".into(),
-            name: "B".into(),
-            initial: 2.,
-            fixed: false,
-            source: 4.,
-            sink: 2.,
-        },
-        Species {
-            id: "F".into(),
-            name: "F".into(),
-            initial: 7.,
-            fixed: true,
-            source: 0.,
-            sink: 0.,
-        },
-    ]);
-    let vector = run(&spec, json!([1., 2., 7.]), -0.2);
-    assert_eq!(vector["rank"], 2);
+    spec.model.species.extend((1..=8).map(|i| Species {
+        id: format!("B{i}"),
+        name: format!("B{i}"),
+        initial: 2.,
+        fixed: false,
+        source: 4.,
+        sink: 2.,
+    }));
+    spec.model.species.push(Species {
+        id: "F".into(),
+        name: "F".into(),
+        initial: 7.,
+        fixed: true,
+        source: 0.,
+        sink: 0.,
+    });
+    let mut endpoint: Vec<_> = spec.model.species.iter().map(|s| s.initial).collect();
+    endpoint[0] = 1.;
+    let target = json!(endpoint);
+    let vector = run(&spec, target.clone(), -0.2);
+    assert_eq!(vector["rank"], 9);
     assert_eq!(vector["converged"], true);
     for (a, row) in scalar["path"]
         .as_array()
@@ -92,10 +93,10 @@ fn separable_saddle_agrees_with_scalar_reference() {
         .zip(vector["path"].as_array().unwrap())
     {
         assert!((a.as_f64().unwrap() - row[0].as_f64().unwrap()).abs() < 1e-5);
-        assert_eq!(row[1], 2.);
-        assert_eq!(row[2], 7.);
+        assert_eq!(row.as_array().unwrap()[1..], target.as_array().unwrap()[1..]);
     }
-    assert!(analysis::analyze(&spec, &json!({"kind":"path","endpoint":[1.,2.,6.]})).is_err());
+    *endpoint.last_mut().unwrap() = 6.;
+    assert!(analysis::analyze(&spec, &json!({"kind":"path","endpoint":endpoint})).is_err());
 }
 
 #[test]

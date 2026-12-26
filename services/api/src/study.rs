@@ -72,7 +72,6 @@ impl Endpoint {
             Self::Scalar(x) => species.len() == 1 && !species[0].fixed && valid_concentration(*x),
             Self::Vector(values) => {
                 values.len() == species.len()
-                    && species.iter().filter(|s| !s.fixed).count() <= 8
                     && values
                         .iter()
                         .zip(species)

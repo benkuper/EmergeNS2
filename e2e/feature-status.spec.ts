@@ -38,6 +38,7 @@ test('footer shows msolve availability for a 16-species model and updates with t
     }),
   )
   await page.goto('./workbench/')
+  await expect(page.getByText(/^Saved \d{2}:\d{2}$/)).toBeVisible()
   const spec: RunSpec = JSON.parse(readFileSync('fixtures/decay.json', 'utf8'))
   for (let i = 1; i < 16; i++) {
     const id = `X${i}`
@@ -57,6 +58,7 @@ test('footer shows msolve availability for a 16-species model and updates with t
     process.env.E2E_PAGES_Z3 === '1' ? 'Z3 optimized' : 'Z3 in Studies',
   )
   await expect(chip('Steady states')).toContainText('Polynomial search')
+  await expect(chip('NEP paths')).toContainText('On this device')
 
   await page.getByLabel('Duration · s').fill('1500')
   await expect(chip('Simulation')).toContainText('Run on Lab')
@@ -90,4 +92,5 @@ test('footer shows msolve availability for a 16-species model and updates with t
   await expect(page.getByLabel('Observation interval · s', { exact: true })).toBeVisible()
   await expect(chip('Background runs')).toContainText('Method unsupported')
   await expect(chip('Spatial grid')).toContainText('Model unsupported')
+  await expect(chip('NEP paths')).toContainText('Model unsupported')
 })

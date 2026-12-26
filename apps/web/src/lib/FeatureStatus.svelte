@@ -26,13 +26,12 @@
   type Status = 'available' | 'limited' | 'unavailable' | 'checking'
   const model = $derived(spec.model)
   const hasSpecies = $derived(model.species.length > 0)
-  const dynamicCount = $derived(model.species.filter((item) => !item.fixed).length)
-  const hasDynamic = $derived(dynamicCount > 0)
+  const hasDynamic = $derived(model.species.some((item) => !item.fixed))
   const autonomous = $derived(!model.exchanges?.length && !model.pulses.length)
   const numericalStudies = $derived(
     autonomous && model.species.length <= 32 && model.reactions.length <= 128,
   )
-  const pathSupported = $derived(hasDynamic && numericalStudies && dynamicCount <= 8)
+  const pathSupported = $derived(hasDynamic && numericalStudies && spec.method === 'euler')
   const overOutput = $derived(exceedsLocalRunLimit(estimate(spec)))
   const labRun = $derived(lab?.methods.includes(spec.method))
   const gridSupported = $derived(hasSpecies && supportsSpatialGrid(spec))
@@ -143,7 +142,7 @@
     'NEP paths',
     pathSupported ? 'limited' : 'unavailable',
     pathSupported ? 'On this device' : 'Model unsupported',
-    `Paths support up to eight dynamic species and run for up to ${localAnalysisLimitSeconds} s on this device.`,
+    `Paths require an autonomous Euler model with up to 32 species and 128 reactions. They run for up to ${localAnalysisLimitSeconds} s on this device.`,
   )}
   {@render chip(
     'Extension packages',
